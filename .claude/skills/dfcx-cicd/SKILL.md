@@ -1,113 +1,84 @@
 ---
 name: dfcx-cicd
-description: Deploy, validate, test, broadcast, and roll back Google Cloud Dialogflow CX agents across Dev, Test, and Prod using dfcx-scrapi. Use when the user asks to export changes from Dev, lint or run Dialogflow CX Test Cases, promote changes from Dev to Test to Prod (with Flow Versions tracked in Prod), broadcast static announcements across all 3 environments at once, or roll back a Dialogflow CX environment. Strictly for Dialogflow CX (dfcx-scrapi), not CX Agent Studio.
+description: Design, scaffold, troubleshoot, and operate CI/CD build automation for Google Cloud Dialogflow CX agents using dfcx-scrapi. Use when setting up GitOps source control (JSON_PACKAGE), automated validation and Test Case regression gates, multi-environment promotion (Dev/Test/Prod clones, Flow Versions, Environments), webhook URL substitution, multi-environment broadcasts (e.g. static announcements), keyless Workload Identity Federation auth, or rollbacks for Dialogflow CX. Strictly for classic Dialogflow CX (dfcx-scrapi), not CX Agent Studio.
 allowed-tools:
   - Bash
   - Read
   - Edit
+  - Write
   - Grep
   - Glob
 ---
 
-# Dialogflow CX CI/CD Skill (`dfcx-scrapi`)
+# Dialogflow CX CI/CD & Build Automation (`dfcx-scrapi`)
 
-Operate this repository's Dialogflow CX GitOps lifecycle safely and deterministically using `scripts/dfcx_cicd.py` (backed by `dfcx-scrapi`).
+A portable engineering guide for designing, building, and operating CI/CD pipelines for **Google Cloud Dialogflow CX** agents using **[`dfcx-scrapi`](https://github.com/GoogleCloudPlatform/dfcx-scrapi)**.
 
 > **Scope:** Classic **Dialogflow CX** (`dfcx-scrapi` / `dialogflowcx_v3beta1`) only — never CX Agent Studio (`cxas-scrapi`).
 
 ---
 
-## Topology & Environment Model
+## 1. How Dialogflow CX Works with GitOps & `dfcx-scrapi`
 
-| Environment | Role | Flow Versions Tracked? | Webhook Target |
-| :--- | :--- | :--- | :--- |
-| **`dev`** | Active authoring agent (UI or Git edits) | No (`DRAFT`) | `dev-api...` |
-| **`test`** | Pre-production clone for automated validation & regression tests | No (`DRAFT`) | `test-api...` |
-| **`prod`** | Production agent with immutable Flow Versions & `Production` Environment | **Yes** (`Versions` + `Environments`) | `api...` |
+### Resource & State Model
+- **Hierarchy:** `Project -> Location -> Agent -> Flows -> Pages / TransitionRoutes / EventHandlers`, plus agent-scoped `Intents`, `EntityTypes`, `Webhooks`, `TestCases`, `Environments`, and flow-scoped immutable `Versions`.
+- **Two Export Formats (Use Both):**
+  - **`JSON_PACKAGE`** (zip of JSON files): Unpack into Git and format deterministically (`indent=2, sort_keys=True`) so every intent, flow, page, webhook, and test case produces a clean, reviewable PR diff.
+  - **`BLOB`** (binary archive in GCS): Use for fast, atomic pre-deploy backup snapshots and full-agent rollbacks.
+- **Critical `restore_agent` Behavior:**
+  - `Agents.restore_agent()` overwrites the target agent's `DRAFT` flows, intents, entities, pages, webhooks, and test cases.
+  - It does **not** preserve environment-specific webhook URLs/headers and does **not** automatically update pinned DFCX `Environments`.
+  - Therefore, every deployment pipeline MUST follow: **Backup -> Restore -> Re-apply Env Webhooks -> (Optional) Snapshot Flow Versions & Deploy to Environment -> Validate & Test -> Auto-Rollback on Failure**.
 
-Two supported delivery modes:
-1. **Standard Promotion (`Dev -> Test -> Prod`)**: Author in `dev` (or edit `agent/` JSON) -> export/diff -> lint & test -> deploy to `test` -> confirm & promote to `prod` with a tracked Flow Version tag.
-2. **Change-Once Broadcast (`Dev + Test + Prod`)**: For urgent/static changes (e.g. holiday hours, outage announcements, greeting banners) that must land in all three environments in one audited step (`update-announcement` + `deploy-all`).
+### Common Promotion Topologies
+Choose or adapt the topology to match the user's setup before writing code:
 
----
-
-## Mandatory Guardrails (Always Enforce)
-
-1. **Load environment first**: Before running `scripts/dfcx_cicd.py`, verify `.env` or environment variables (`GCP_PROJECT_ID`, `DFCX_DEV_AGENT_ID`, `DFCX_TEST_AGENT_ID` / `DFCX_STAGING_AGENT_ID`, `DFCX_PROD_AGENT_ID`, `DFCX_BACKUP_BUCKET`) are loaded:
-   ```bash
-   set -a; [ -f .env ] && source .env; set +a
-   ```
-   Use `.venv/bin/python` if `.venv/` exists, otherwise `python3`.
-2. **Never commit secrets or `.env`**: Keep `.env` gitignored and never hardcode GCP project IDs or service account keys in tracked files.
-3. **Always lint & test before promoting**: Never deploy to `test` or `prod` if `lint` or `test` fails.
-4. **Always back up before mutating `test` or `prod`**: Run `backup` (or use `deploy-all`, which automatically backs up `test` and `prod` and auto-rolls back on failure).
-5. **Confirm before touching `prod` or running `deploy-all`**: Show the exact `git diff`, target environment(s), and version tag, and ask the user for explicit approval before executing any `prod` deploy, `deploy-all`, or `rollback`.
+| Topology | How It Works | Best For |
+| :--- | :--- | :--- |
+| **1. Single-Agent (Versions + Environments)** | One agent; CI snapshots Flow Versions and deploys them to `Test` / `Prod` DFCX Environments. | Small teams, low blast-radius requirements, rapid promotion. |
+| **2. Multi-Agent Clones (`Dev -> Test -> Prod`)** | Separate DFCX agents (often separate GCP projects) restored from Git `JSON_PACKAGE` with per-env webhook overrides. | Strict IAM/project isolation between environments. |
+| **3. Hybrid (Clones + Prod Flow Versions)** | Working/clone agents for `Dev` & `Test` (`DRAFT`), plus tracked immutable Flow Versions & Environments inside `Prod`. | Enterprise contact centers wanting both project isolation and instant Prod version rollback. |
+| **4. Multi-Target Broadcast** | Change once in Git (`JSON_PACKAGE`) and roll out sequentially across all environments (e.g., `Dev + Test + Prod`) in one audited run. | Urgent static announcements, holiday hours, or outage banners — still preserving per-env webhooks, backups, and Prod Flow Versions. |
 
 ---
 
-## Core Workflows
+## 2. Discovery-First Agent Workflow
 
-### 1. Sync Changes from Dev Console -> Git
-```bash
-.venv/bin/python scripts/dfcx_cicd.py export --env dev --out agent
-git status --short && git diff --stat agent/
-```
-Summarize the human-readable JSON diff for the user (changed intents, flows, pages, or test cases).
+Before proposing changes or running commands, **inspect the current workspace**:
 
-### 2. Validate & Run Regression Tests
-```bash
-# Static JSON hygiene + live DFCX validate_agent
-.venv/bin/python scripts/dfcx_cicd.py lint --source agent --env dev
-
-# Native Dialogflow CX Test Cases + coverage
-.venv/bin/python scripts/dfcx_cicd.py test --env dev
-```
-If any test case fails, show the exact failing test name and turn diff — do **not** proceed to promotion until fixed.
-
-### 3. Deploy to Test (`Dev -> Test`)
-```bash
-.venv/bin/python scripts/dfcx_cicd.py backup --env test --tag pre-test-deploy
-.venv/bin/python scripts/dfcx_cicd.py deploy --env test --source agent
-.venv/bin/python scripts/dfcx_cicd.py lint --source agent --env test
-.venv/bin/python scripts/dfcx_cicd.py test --env test
-```
-
-### 4. Promote to Production (`Test -> Prod` with Tracked Flow Versions)
-*(Requires explicit user confirmation first.)*
-```bash
-.venv/bin/python scripts/dfcx_cicd.py backup --env prod --tag pre-<version-tag>
-# Version all flows, or pass --flows "Default Start Flow" to version only changed flows
-.venv/bin/python scripts/dfcx_cicd.py deploy --env prod --source agent --version-tag <version-tag>
-.venv/bin/python scripts/dfcx_cicd.py lint --source agent --env prod
-.venv/bin/python scripts/dfcx_cicd.py test --env prod --use-environment
-```
-
-### 5. Change-Once Broadcast Across All 3 Environments (Static Announcements)
-*(Requires explicit user confirmation before executing `deploy-all`.)*
-```bash
-# Step A: Edit static welcome/announcement once in Git & inspect diff
-.venv/bin/python scripts/dfcx_cicd.py update-announcement --source agent --text "<NEW_ANNOUNCEMENT>"
-git diff agent/
-
-# Step B: Broadcast across dev -> test -> prod (auto-backups, webhook preservation, Prod Flow Version, auto-rollback on failure)
-.venv/bin/python scripts/dfcx_cicd.py deploy-all --source agent --version-tag <ann-tag> --flows "Default Start Flow"
-```
-
-### 6. Roll Back `test` or `prod`
-*(Requires explicit user confirmation first.)*
-- **Instant Prod Flow Version rollback** (using DFCX Environment history):
-  ```bash
-  .venv/bin/python scripts/dfcx_cicd.py rollback --env prod --previous-version
-  .venv/bin/python scripts/dfcx_cicd.py test --env prod --use-environment
-  ```
-- **GCS BLOB snapshot rollback** (works for `test` or `prod`):
-  ```bash
-  .venv/bin/python scripts/dfcx_cicd.py list-backups --env prod
-  .venv/bin/python scripts/dfcx_cicd.py rollback --env prod --gcs-uri gs://<bucket>/backups/prod/<file>.blob
-  .venv/bin/python scripts/dfcx_cicd.py test --env prod
-  ```
+1. **Check what already exists:** Look for `CLAUDE.md`, `config/` (environment maps), `scripts/` (existing `dfcx-scrapi` CLIs), `agent/` (`JSON_PACKAGE` source), and CI workflows (`.github/workflows/`, `cloudbuild.yaml`, `.gitlab-ci.yml`).
+   - **If automation already exists:** Follow the repository's existing CLI, config schema, and `CLAUDE.md` conventions — do not reinvent parallel scripts.
+   - **If starting fresh (greenfield):** Ask the user for their target **topology** (from the table above), **CI/CD platform** (GitHub Actions, Cloud Build, GitLab CI, etc.), **GCP project(s)/region**, and **webhook/secret requirements** before scaffolding.
+2. **Load deep references on demand:**
+   - Read `references/scrapi-patterns.md` before writing or debugging Python `dfcx-scrapi` code (contains critical `dfcx-scrapi==2.0+` WIF auth, `pandas`, LRO polling, selective Flow Versioning, and Test Case patterns).
+   - Read `references/ci-auth-and-iam.md` before configuring CI/CD authentication, Workload Identity Federation, IAM roles, or GitHub/Cloud Build variables.
 
 ---
 
-## Reference Prompts
-See `references/demo-prompts.md` for ready-to-use natural-language prompts for live customer demonstrations.
+## 3. Standard 6-Stage Build Automation Blueprint
+
+Every production-grade Dialogflow CX CI/CD pipeline (regardless of CI runner) should implement these stages:
+
+1. **Designer UI -> Git Sync:** Export `Dev` as `JSON_PACKAGE` via `Agents.export_agent(..., data_format="JSON_PACKAGE")`, poll LRO via `Operations.get_lro()`, unpack and pretty-print JSON deterministically, and open a Pull Request.
+2. **PR Quality Gate (Shift-Left CI):**
+   - Static hygiene lint on `JSON_PACKAGE` (valid JSON, HTTPS-only webhooks, no `localhost`, minimum training phrases per intent, Test Cases present).
+   - Deploy PR candidate to a non-prod validation target (`DRAFT`), run `Agents.validate_agent()`, and execute native Test Cases via `TestCases.batch_run_test_cases()` (+ `calculate_coverage`). Block merge on any error or test failure.
+3. **Pre-Prod / Test CD (On Merge to `main`):**
+   - Take a timestamped `BLOB` backup to GCS -> restore `JSON_PACKAGE` -> substitute environment-specific webhook URLs (`Webhooks.update_webhook`) -> validate & run Test Cases -> auto-rollback on failure.
+4. **Gated Production Promotion:**
+   - Require human approval gate -> pre-deploy `BLOB` backup -> restore -> apply Prod webhook URLs -> create immutable Flow Versions (`Versions.create_version`, all flows or selective changed flows) -> deploy versions to the `Production` DFCX Environment (`Environments.deploy_flow_to_environment`) -> run Test Cases against the `Production` Environment -> auto-rollback on failure.
+5. **Multi-Target Broadcast (Optional — Static Announcements):**
+   - Edit once in Git -> static lint -> pre-deploy backups for non-dev targets -> sequential deploy across all target environments (preserving per-env webhooks, tracking Flow Versions in Prod, verifying tests on each) -> commit source change back to `main`.
+6. **Rollback (Two Strategies):**
+   - **Instant (Prod with Flow Versions):** `Environments.lookup_environment_history()` -> redeploy prior Flow Versions to the Environment.
+   - **Full Agent Restore (Any Env):** `Agents.restore_agent()` from a timestamped GCS `BLOB` snapshot + re-apply env webhook overrides.
+
+---
+
+## 4. Non-Negotiable Safety Guardrails
+
+1. **Never commit credentials or static SA keys:** Use keyless **Workload Identity Federation (OIDC)** or attached Cloud Build SAs. Store non-sensitive IDs in CI variables (`vars`); store real secrets (webhook tokens, API keys) in **Google Cloud Secret Manager**.
+2. **Never skip lint or regression tests before promoting** to Test or Prod.
+3. **Always take a pre-deploy GCS `BLOB` backup** before mutating Test or Prod.
+4. **Always require explicit human confirmation** before executing any Production deployment, multi-environment broadcast, or rollback.
+5. **Verify environment webhook URLs after every restore** so Dev/Test endpoints never leak into Prod (or vice versa).
