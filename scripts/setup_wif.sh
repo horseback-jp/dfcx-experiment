@@ -42,8 +42,8 @@ if ! gcloud iam service-accounts describe "${SA_EMAIL}" --project="${PROJECT_ID}
   sleep 8
 fi
 
-echo "Granting Dialogflow Admin & Storage Object Admin roles..."
-for ROLE in "roles/dialogflow.admin" "roles/storage.objectAdmin"; do
+echo "Granting Dialogflow Admin, Storage Object Admin & Service Usage Consumer roles..."
+for ROLE in "roles/dialogflow.admin" "roles/storage.objectAdmin" "roles/serviceusage.serviceUsageConsumer"; do
   gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
     --member="serviceAccount:${SA_EMAIL}" \
     --role="${ROLE}" \
@@ -74,10 +74,18 @@ gcloud iam workload-identity-pools providers describe "${PROVIDER_ID}" \
     --project="${PROJECT_ID}"
 
 echo "Binding GitHub repository '${GITHUB_REPO}' to ${SA_EMAIL}..."
+WIF_PRINCIPAL_SET="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${POOL_ID}/attribute.repository/${GITHUB_REPO}"
 gcloud iam service-accounts add-iam-policy-binding "${SA_EMAIL}" \
   --project="${PROJECT_ID}" \
   --role="roles/iam.workloadIdentityUser" \
-  --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${POOL_ID}/attribute.repository/${GITHUB_REPO}" \
+  --member="${WIF_PRINCIPAL_SET}" \
+  --quiet >/dev/null
+
+echo "Granting Service Usage Consumer to WIF principalSet for quota_project_id headers..."
+gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+  --member="${WIF_PRINCIPAL_SET}" \
+  --role="roles/serviceusage.serviceUsageConsumer" \
+  --condition=None \
   --quiet >/dev/null
 
 WIF_PROVIDER="projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${POOL_ID}/providers/${PROVIDER_ID}"
