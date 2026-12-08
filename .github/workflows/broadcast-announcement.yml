@@ -1,0 +1,73 @@
+name: "Ops: Broadcast Change to All 3 Envs (Dev + Test + Prod)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      announcement_text:
+        description: "Optional new static welcome/announcement message (leave empty to broadcast current agent/)"
+        required: false
+        default: ""
+      version_tag:
+        description: "Flow Version tag for Production (e.g. ann-holiday-hours)"
+        required: true
+        default: "ann-update"
+
+permissions:
+  contents: write
+  id-token: write
+
+env:
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  DFCX_LOCATION: ${{ vars.DFCX_LOCATION }}
+  DFCX_BACKUP_BUCKET: ${{ vars.DFCX_BACKUP_BUCKET }}
+  DFCX_DEV_AGENT_ID: ${{ vars.DFCX_DEV_AGENT_ID }}
+  DFCX_TEST_AGENT_ID: ${{ vars.DFCX_TEST_AGENT_ID || vars.DFCX_STAGING_AGENT_ID }}
+  DFCX_PROD_AGENT_ID: ${{ vars.DFCX_PROD_AGENT_ID }}
+
+jobs:
+  broadcast-all:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Update Static Announcement in Git (if provided)
+        if: ${{ inputs.announcement_text != '' }}
+        run: |
+          python scripts/dfcx_cicd.py update-announcement \
+            --source agent \
+            --text "${{ inputs.announcement_text }}"
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+
+      - name: Broadcast Deploy Across Dev -> Test -> Prod (with Backups & Prod Flow Version)
+        run: |
+          python scripts/dfcx_cicd.py deploy-all \
+            --source agent \
+            --version-tag "${{ inputs.version_tag }}" \
+            --flows "Default Start Flow"
+
+      - name: Commit Updated Announcement Back to main (Single Source of Truth)
+        if: ${{ inputs.announcement_text != '' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet agent/; then
+            git add agent/
+            git commit -m "chore(dfcx): broadcast static announcement (${{ inputs.version_tag }})"
+            git push origin HEAD:main
+          fi

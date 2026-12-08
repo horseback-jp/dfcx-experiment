@@ -1,86 +1,79 @@
-# Live Customer Demo Runbook: Dialogflow CX CI/CD with `dfcx-scrapi`
+# Live Customer Demo Runbook: Dialogflow CX CI/CD with `dfcx-scrapi` & Claude Code
 
-**Estimated Runtime:** 12–15 minutes  
+**Estimated Runtime:** 15–18 minutes  
 **Audience:** Contact Center Architects, Platform/DevOps Engineers, Conversation Design Leads  
-**Core Message:** Dialogflow CX agents can follow the exact same GitOps discipline as application microservices — readable PR diffs, automated regression gates, environment-aware deployments, immutable Flow Versions, and instant rollback — powered by Google's open-source `dfcx-scrapi` library.
+**Core Message:** Dialogflow CX agents can follow the exact same GitOps discipline as microservices — **change once, deploy cleanly across `Dev → Test → Prod`** (tracking Flow Versions in Prod), support **1-shot broadcasts across all 3 environments** for static announcements, and be operated either from **GitHub Actions** or conversationally via **Claude Code (`/dfcx-cicd`)**.
 
 ---
 
 ## Pre-Demo Checklist (2 minutes before)
 
-1. Open 3 browser tabs:
-   - **Tab 1:** Dialogflow CX Console (`dfcx-cicd-demo-dev` and `dfcx-cicd-demo-staging` in `europe-west2`)
-   - **Tab 2:** GitHub Repository -> **Pull Requests** & **Actions** tabs
+1. Open 3 browser tabs + 1 terminal:
+   - **Tab 1:** Dialogflow CX Console (`dev`, `test`, and `prod` agents in `europe-west2`)
+   - **Tab 2:** GitHub Repository → **Pull Requests** & **Actions** tabs
    - **Tab 3:** GCS Backup Bucket (`<project>-dfcx-cicd-backups`) showing `backups/` and `artifacts/`
-2. Verify `main` is clean and all 4 golden Test Cases pass in `staging`.
+   - **Terminal:** Local repo directory ready for **Claude Code** (`claude`) with `.env` populated
+2. Verify `main` is clean and all 4 golden Test Cases pass in `test` and `prod`.
 
 ---
 
-## Act 1: Designer UI -> GitOps Pull Request (3 mins)
+## Act 1: Designer UI → GitOps Pull Request (3 mins)
 
-**Story:** Conversation designers love the Dialogflow CX visual canvas; engineers want code review and audit trails in Git. With `dfcx-scrapi`, both teams share one workflow.
-
-1. In **Dialogflow CX Console (`dfcx-cicd-demo-dev`)**, make a visible change:
-   - Open **Default Start Flow -> Order Status** page and add a friendly tweak to the fulfillment message, OR add a new training phrase (e.g., `"Track my shipment please"`) to intent `order.status`.
-   - Click **Save**.
-2. Switch to **GitHub -> Actions -> `Sync: Export Dev Agent -> Pull Request`** and click **Run workflow**.
-3. Open the newly created Pull Request and click **Files changed**:
-   - **Talk track:** *"Because we export using Dialogflow CX's `JSON_PACKAGE` format and format deterministically, the reviewer sees a clean 3-line JSON diff — not an opaque binary blob."*
-4. Point out that **`CI: Validate & Test Dialogflow CX PR`** automatically kicked off and posted:
-   - Static hygiene check (valid JSON, HTTPS-only webhooks, training phrase thresholds)
-   - Live DFCX `validate_agent` check
-   - Native Test Case execution table + Intent/Transition coverage in the Job Summary.
+1. In **Dialogflow CX Console (Dev)**, add a new training phrase (e.g., `"Track my shipment please"`) to `order.status` and click **Save**.
+2. In **GitHub → Actions → `Sync: Export Dev Agent -> Pull Request`**, click **Run workflow**.
+3. Open the new PR → **Files changed**:
+   - **Talk track:** *"Exporting as `JSON_PACKAGE` with deterministic formatting gives reviewers a clean 3-line JSON diff — never an opaque binary blob."*
+4. Show **`CI: Validate & Test Dialogflow CX PR`** running static lint, live `validate_agent`, and all 4 native Test Cases with coverage.
 
 ---
 
 ## Act 2: Catching a Breaking Change Before Merge (3 mins)
 
-**Story:** What happens when a well-meaning change accidentally breaks an existing customer journey?
-
-1. On the open PR branch (either in GitHub's web editor or locally), edit `agent/flows/Default Start Flow/pages/Order Status.json` and change the response text to something that diverges from `TC-01: Order Status Inquiry` (or remove the `order.status` transition route in `Default Start Flow.json`).
-2. Commit and push to the PR branch.
-3. Watch **`CI: Validate & Test Dialogflow CX PR`** fail automatically:
-   - Open the GitHub Actions **Job Summary**: `TC-01: Order Status Inquiry` shows **`❌ FAILED`** with the exact turn difference, while `TC-02`, `TC-03`, and `TC-04` remain **`✅ PASSED`**.
-   - **Talk track:** *"Zero manual clicking in the simulator — `dfcx-scrapi`'s `TestCases.batch_run_test_cases()` caught the regression in seconds and blocked the PR from merging."*
+1. On the PR branch, edit `agent/flows/Default Start Flow/pages/Order Status.json` so the fulfillment text diverges from `TC-01: Order Status Inquiry`, and commit.
+2. Watch **`CI: Validate & Test Dialogflow CX PR`** fail automatically:
+   - Open the **Job Summary**: `TC-01` shows **`❌ FAILED`** with the exact turn difference while `TC-02`–`TC-04` remain **`✅ PASSED`**.
+   - **Talk track:** *"`dfcx-scrapi`'s `batch_run_test_cases()` caught the regression in seconds and blocked merge."*
+3. Revert the breaking change so the PR returns to **4/4 PASSED**, then click **Merge pull request**.
 
 ---
 
-## Act 3: Fix, Merge & Automated Staging Promotion (4 mins)
+## Act 3: Automated `Dev → Test` & Gated `Test → Prod` with Flow Versions (4 mins)
 
-**Story:** Fix the regression (or update the golden test case alongside the intentional copy change) and watch Continuous Delivery take over.
-
-1. Revert the breaking edit (or update `agent/testCases/TC-01...json` to match the intentional new copy) and push.
-2. Once the PR check turns green (**4/4 PASSED**), click **Merge pull request**.
-3. Open **GitHub -> Actions -> `CD: Deploy to Staging`** and highlight the 4 automated steps:
-   1. **Pre-Deploy Backup**: Exports a timestamped `BLOB` snapshot of Staging to GCS.
-   2. **Deploy & Webhook Swap**: Restores the `JSON_PACKAGE` to `dfcx-cicd-demo-staging`, then automatically rewrites `order-lookup-webhook` from the Dev URL (`dev-api...`) to the Staging URL (`staging-api...`).
-   3. **Immutable Flow Versions + Environment**: Creates a new Flow Version (`stg-<sha>`) for both `Default Start Flow` and `Returns Flow`, and deploys them into the **`Staging`** DFCX Environment.
-   4. **Post-Deploy Verification**: Runs all Test Cases directly against the **`Staging` Environment** (not just Draft).
-4. Briefly show the **Staging** agent in the DFCX Console:
-   - Open **Manage -> Webhooks -> `order-lookup-webhook`** to prove the URL is now `https://staging-api.example-retail.internal/v1/orders`.
-   - Open **Manage -> Environments -> Staging** to show the newly deployed Flow Versions.
+1. Merging to `main` automatically triggers **`CD: Deploy to Test`**:
+   - Takes a pre-deploy GCS BLOB backup of `test`.
+   - Restores `agent/` to the `test` clone agent and automatically swaps `order-lookup-webhook` to `https://test-api.example-retail.internal/v1/orders`.
+   - Validates and runs all 4 Test Cases against `test`.
+2. Now promote to Production: go to **Actions → `CD: Promote to Production`**, enter `release_tag: v1.1.0`, and click **Run workflow**.
+   - Approve the **`production`** GitHub Environment gate live.
+   - Show the **Prod** agent in Dialogflow CX Console:
+     - **Manage → Webhooks**: URL is `https://api.example-retail.internal/v1/orders`.
+     - **Manage → Versions & Environments**: New immutable Flow Versions (`v1.1.0`) deployed to the **`Production`** Environment, verified with **4/4 PASSED**.
 
 ---
 
-## Act 4: Gated Production Promotion & 1-Click Rollback (3 mins)
+## Act 4: Change-Once Broadcast Across All 3 Environments + 1-Click Rollback (3 mins)
 
-**Story:** Production releases need human sign-off and an instant escape hatch.
+**Story:** Sometimes you need to push a static announcement (holiday hours, outage notice) to **Dev, Test, and Prod at the same time** — without manual copy-paste across 3 consoles or breaking environment-specific webhooks.
 
-1. Go to **GitHub -> Actions -> `CD: Promote to Production`**, enter `release_tag: v1.0.0`, and click **Run workflow**.
-   - *(If the `production` GitHub Environment has Required Reviewers enabled, approve the deployment gate live!)*
-2. Show the green Production summary: Pre-promote GCS backup saved, Prod webhook URL applied (`https://api.example-retail.internal/v1/orders`), Flow Versions `v1.0.0` deployed to the **`Production`** Environment, and smoke tests passing.
-3. Finally, demonstrate **1-Click Rollback**:
-   - Go to **GitHub -> Actions -> `Ops: Rollback Dialogflow CX Environment`**.
-   - Choose `environment: staging` and `mode: previous-version` (reverts instantly via `Environments.lookup_environment_history`) OR `mode: gcs-snapshot` with any URI from the GCS `backups/` folder.
-   - Show the post-rollback automated test pass proving the environment is healthy again.
+1. Go to **Actions → `Ops: Broadcast Change to All 3 Envs (Dev + Test + Prod)`**:
+   - `announcement_text`: `"Hello! Please note our support lines close at 4pm Friday for a bank holiday. How can I help you today?"`
+   - `version_tag`: `ann-bank-holiday`
+   - Click **Run workflow** (and approve the `production` gate).
+2. Show the unified **Broadcast Deployment Summary** table:
+   - Single edit committed back to `main` (Git stays single source of truth).
+   - Pre-deploy backups saved for `test` and `prod`.
+   - Deployed cleanly to **Dev**, **Test**, and **Prod** — each keeping its own webhook URL, with a selective Flow Version (`Default Start Flow` only) tracked in **Prod** and all 4 tests passing!
+3. Demonstrate **1-Click Rollback** via **`Ops: Rollback Dialogflow CX Environment`** (`environment: prod`, `mode: previous-version`) — instantly reverts the `Production` Environment to the prior Flow Version and re-verifies 4/4 tests.
 
 ---
 
-## Common Customer Q&A
+## Act 5: Driving CI/CD Conversationally with Claude Code (`/dfcx-cicd`) (4 mins)
 
-- **Why `JSON_PACKAGE` instead of `BLOB` in Git?**  
-  `BLOB` is an opaque binary archive — impossible to code-review in a PR. `JSON_PACKAGE` gives clean diffs per intent, flow, page, webhook, and test case. We still use `BLOB` for fast, atomic GCS backup snapshots.
-- **How do you handle secrets or per-environment webhook endpoints?**  
-  `config/environments.yaml` maps webhook display names to environment-specific URLs (and can be extended to inject headers from Secret Manager during `deploy`), so environment URLs never leak across Dev/Staging/Prod.
-- **Can we run this on Cloud Build, GitLab CI, or Jenkins instead of GitHub Actions?**  
-  Yes — 100% of the logic lives in `scripts/dfcx_cicd.py` using `dfcx-scrapi`. The workflow YAMLs are thin wrappers that can be dropped into any CI runner.
+**Story:** Everything we just did in GitHub Actions is also packaged as an open **Agent Skill** (`.claude/skills/dfcx-cicd/SKILL.md`), so engineers using **Claude Code** (or any compatible coding agent) can operate the exact same guardrailed workflow in plain English.
+
+1. Open your terminal in the repo root and launch **`claude`**.
+2. Type one of the prompts from [`.claude/skills/dfcx-cicd/references/demo-prompts.md`](.claude/skills/dfcx-cicd/references/demo-prompts.md), e.g.:
+   > *"Using `/dfcx-cicd`, update our static welcome announcement to mention our 4pm Friday holiday closing, show me the JSON diff, and broadcast it across Dev, Test, and Prod (tagging the Prod Flow Version `ann-holiday-live`)."*
+3. Highlight the **built-in skill guardrails**:
+   - Claude Code edits the single source of truth in `agent/`, shows the exact `git diff`, runs `lint`, and **pauses for explicit human approval** before executing `deploy-all` against Production.
+   - Once approved, it invokes `scripts/dfcx_cicd.py deploy-all` — running the exact same backups, env-specific webhook swaps, Prod Flow Versioning, and regression tests as GitHub Actions.

@@ -1,4 +1,4 @@
-name: "CD: Deploy to Staging"
+name: "CD: Deploy to Test"
 
 on:
   push:
@@ -18,18 +18,18 @@ env:
   DFCX_LOCATION: ${{ vars.DFCX_LOCATION }}
   DFCX_BACKUP_BUCKET: ${{ vars.DFCX_BACKUP_BUCKET }}
   DFCX_DEV_AGENT_ID: ${{ vars.DFCX_DEV_AGENT_ID }}
-  DFCX_STAGING_AGENT_ID: ${{ vars.DFCX_STAGING_AGENT_ID }}
+  DFCX_TEST_AGENT_ID: ${{ vars.DFCX_TEST_AGENT_ID || vars.DFCX_STAGING_AGENT_ID }}
   DFCX_PROD_AGENT_ID: ${{ vars.DFCX_PROD_AGENT_ID }}
 
 jobs:
-  deploy-staging:
+  deploy-test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: "pip"
@@ -38,39 +38,38 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Authenticate to Google Cloud (Workload Identity Federation)
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
 
-      - name: Pre-Deploy Backup Snapshot (Staging -> GCS)
+      - name: Pre-Deploy Backup Snapshot (Test -> GCS)
         id: backup
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          python scripts/dfcx_cicd.py backup --env staging --tag "pre-deploy-${SHORT_SHA}"
+          python scripts/dfcx_cicd.py backup --env test --tag "pre-deploy-${SHORT_SHA}"
 
-      - name: Deploy JSON_PACKAGE + Swap Webhooks + Snapshot Flow Versions
+      - name: Deploy JSON_PACKAGE to Test + Swap Test Webhooks
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
           python scripts/dfcx_cicd.py deploy \
-            --env staging \
+            --env test \
             --source agent \
-            --version-tag "stg-${SHORT_SHA}"
+            --version-tag "test-${SHORT_SHA}"
 
-      - name: Validate Staging Agent
-        run: python scripts/dfcx_cicd.py lint --source agent --env staging
+      - name: Validate Test Agent
+        run: python scripts/dfcx_cicd.py lint --source agent --env test
 
-      - name: Run Regression Tests Against Staging Environment
+      - name: Run Regression Tests Against Test Agent
         run: |
           python scripts/dfcx_cicd.py test \
-            --env staging \
-            --use-environment \
-            --report-json reports/staging-test-results.json
+            --env test \
+            --report-json reports/test-env-results.json
 
-      - name: Auto-Rollback Staging on Failure
+      - name: Auto-Rollback Test on Failure
         if: failure() && steps.backup.outputs.backup_uri != ''
         run: |
-          echo "Deployment or verification failed — rolling back Staging to ${{ steps.backup.outputs.backup_uri }}"
+          echo "Deployment or verification failed — rolling back Test to ${{ steps.backup.outputs.backup_uri }}"
           python scripts/dfcx_cicd.py rollback \
-            --env staging \
+            --env test \
             --gcs-uri "${{ steps.backup.outputs.backup_uri }}"

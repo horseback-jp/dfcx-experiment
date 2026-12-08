@@ -1,10 +1,10 @@
 # Dialogflow CX Multi-Environment CI/CD Configuration
 #
+# Topology: Dev (authoring) -> Test (clone validation) -> Prod (tracked Flow Versions)
+# Plus Change-Once Broadcast (`deploy-all`) for static announcements across all 3 envs.
+#
 # Values use ${ENV_VAR} interpolation so no project-specific IDs or secrets
 # are committed to a public repository.
-#
-# - Locally: copy .env.example to .env (gitignored) and run `set -a; source .env; set +a`
-# - GitHub Actions: set these as Repository Variables / Environment Variables
 
 project_id: "${GCP_PROJECT_ID}"
 location: "${DFCX_LOCATION:-europe-west2}"
@@ -19,17 +19,21 @@ environments:
   dev:
     agent_id: "${DFCX_DEV_AGENT_ID}"
     dfcx_environment_name: "Development"
+    track_flow_versions: false
     webhooks:
       order-lookup-webhook: "https://dev-api.example-retail.internal/v1/orders"
 
-  staging:
-    agent_id: "${DFCX_STAGING_AGENT_ID}"
-    dfcx_environment_name: "Staging"
+  test:
+    agent_id: "${DFCX_TEST_AGENT_ID}"
+    fallback_agent_id_env: "DFCX_STAGING_AGENT_ID"
+    dfcx_environment_name: "Test"
+    track_flow_versions: false
     webhooks:
-      order-lookup-webhook: "https://staging-api.example-retail.internal/v1/orders"
+      order-lookup-webhook: "https://test-api.example-retail.internal/v1/orders"
 
   prod:
     agent_id: "${DFCX_PROD_AGENT_ID}"
     dfcx_environment_name: "Production"
+    track_flow_versions: true
     webhooks:
       order-lookup-webhook: "https://api.example-retail.internal/v1/orders"

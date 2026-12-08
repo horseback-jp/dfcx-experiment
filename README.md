@@ -1,35 +1,40 @@
-# Dialogflow CX CI/CD with `dfcx-scrapi` & GitHub Actions
+# Dialogflow CX CI/CD with `dfcx-scrapi`, GitHub Actions & Claude Code
 
-A complete, production-patterned demonstration of how to **source-control, validate, test, promote, and roll back Google Cloud Dialogflow CX agents** using **[`dfcx-scrapi`](https://github.com/GoogleCloudPlatform/dfcx-scrapi)** and **GitHub Actions**.
+A complete, production-patterned demonstration of how to **source-control, validate, test, promote, broadcast, and roll back Google Cloud Dialogflow CX agents** using **[`dfcx-scrapi`](https://github.com/GoogleCloudPlatform/dfcx-scrapi)**, **GitHub Actions**, and an agentic **Claude Code skill (`/dfcx-cicd`)**.
 
 > **Scope:** This repository is strictly for **Dialogflow CX** (`dfcx-scrapi` / `dialogflowcx_v3beta1`), not CX Agent Studio.
 
 ---
 
-## Architecture & Promotion Flow
+## Architecture & Delivery Flows
 
 ```mermaid
 flowchart LR
-    DevUI["Dialogflow CX Dev Console<br/>(Conversation Designers)"]
-    Export["export-from-dev.yml<br/>JSON_PACKAGE -> Git PR"]
-    PR["Pull Request<br/>(Human-Readable JSON Diff)"]
-    CI["pr-validate-and-test.yml<br/>Static Lint + validate_agent + Test Cases"]
+    DevUI["Dev Agent<br/>(Authoring / DRAFT)"]
+    PR["Pull Request<br/>(Human-Readable JSON_PACKAGE Diff)"]
+    CI["CI: pr-validate-and-test.yml<br/>Lint + validate_agent + Test Cases"]
     Main["main branch"]
-    Stg["deploy-staging.yml<br/>Backup -> Restore -> Swap Webhooks -> Flow Versions -> Test"]
-    Prod["promote-prod.yml<br/>Approval Gate -> Backup -> Restore -> Prod Webhooks -> Test"]
-    Rollback["rollback.yml<br/>Instant Env History or GCS BLOB Restore"]
+    Test["Test Agent<br/>(CD: deploy-test.yml<br/>Backup -> Restore -> Test Webhooks -> Tests)"]
+    Prod["Prod Agent<br/>(CD: promote-prod.yml<br/>Approval Gate -> Backup -> Prod Webhooks -> Flow Versions -> Env Tests)"]
+    Broadcast["Ops: broadcast-announcement.yml<br/>Change Once -> Dev + Test + Prod"]
+    Claude["Claude Code / Agentic CLI<br/>(/dfcx-cicd skill)"]
 
-    DevUI --> Export --> PR --> CI --> Main --> Stg --> Prod
-    Stg -.->|"Auto-Rollback on Failure"| Rollback
-    Prod -.->|"1-Click or Auto-Rollback"| Rollback
+    DevUI --> PR --> CI --> Main --> Test --> Prod
+    Broadcast -.->|"Static Announcements"| DevUI
+    Broadcast -.-> Test
+    Broadcast -.-> Prod
+    Claude -.->|"Conversational CI/CD"| Main
 ```
 
 ### Key Capabilities Demonstrated
 1. **Human-Readable GitOps (`JSON_PACKAGE`)**: Agents are exported as deterministic, pretty-printed JSON files under `agent/`, giving reviewers real line-by-line `git diff`s of intents, flows, pages, webhooks, and test cases in every Pull Request.
-2. **Shift-Left Quality Gates**: Every PR runs static JSON hygiene checks, Dialogflow CX's native `validate_agent` API, and the full native **Dialogflow CX Test Cases** suite (`batch_run_test_cases`) with intent & transition coverage reporting.
-3. **Multi-Environment Promotion**: Separate `dev`, `staging`, and `prod` agents with automated **environment-specific webhook URL substitution**, immutable **Flow Versions**, and **DFCX Environment** deployments.
-4. **Safety Nets & 1-Click Rollback**: Every deployment takes a timestamped pre-deploy `BLOB` backup in Cloud Storage. Failures trigger automatic rollback, and operators can roll back on demand via either **previous DFCX Environment history** (instant) or any **GCS snapshot**.
-5. **Keyless Authentication**: GitHub Actions authenticates to Google Cloud using **Workload Identity Federation (OIDC)** — zero static Service Account JSON keys.
+2. **Customer-Aligned Topology (`Dev → Test → Prod`)**:
+   - **`dev`**: Active authoring agent (`DRAFT`).
+   - **`test`**: Clone validation agent (`DRAFT` + automated Test webhook URL substitution + full native Test Cases).
+   - **`prod`**: Production agent with **tracked Flow Versions** (`Versions.create_version` — all flows or selective `--flows`) deployed to the `Production` DFCX Environment (`Environments.deploy_flow_to_environment`).
+3. **Change-Once 3-Environment Broadcast (`deploy-all`)**: Update a static announcement once (`update-announcement`) and roll it out across **Dev + Test + Prod** in one audited step — preserving each environment's own webhook URLs, taking pre-deploy GCS backups, tracking a new Flow Version in Prod, and auto-rolling back on any test failure.
+4. **AI-Assisted Operations (`/dfcx-cicd` Skill for Claude Code & Agent Skills)**: Includes `.claude/skills/dfcx-cicd/SKILL.md` (and `.agents/skills/dfcx-cicd` symlink + `CLAUDE.md`) so engineers can drive exports, diffs, tests, promotions, 3-env broadcasts, and rollbacks conversationally from **Claude Code** or any Agent Skills-compatible coding agent.
+5. **Keyless Authentication (WIF)**: GitHub Actions authenticates to Google Cloud using **Workload Identity Federation (OIDC)** — zero static Service Account JSON keys.
 
 ---
 
@@ -37,20 +42,26 @@ flowchart LR
 
 ```text
 .
-├── agent/                             # Dialogflow CX JSON_PACKAGE (source of truth in Git)
+├── CLAUDE.md                                   # Claude Code project instructions
+├── .claude/skills/dfcx-cicd/
+│   ├── SKILL.md                                # /dfcx-cicd skill (Claude Code & Agent Skills standard)
+│   └── references/demo-prompts.md              # Live natural-language prompts for customer demos
+├── .agents/skills/dfcx-cicd -> ../../.claude/skills/dfcx-cicd
+├── agent/                                      # Dialogflow CX JSON_PACKAGE (source of truth in Git)
 ├── config/
-│   └── environments.yaml              # Multi-environment config & webhook URL overrides
+│   └── environments.yaml                       # Dev / Test / Prod config & webhook URL overrides
 ├── scripts/
-│   ├── dfcx_cicd.py                   # Modular CLI powered by dfcx-scrapi
-│   ├── bootstrap_demo_agent.py        # Provisions Dev/Staging/Prod agents + sample flows/tests
-│   └── setup_wif.sh                   # Configures GitHub Actions Workload Identity Federation
+│   ├── dfcx_cicd.py                            # Modular CLI powered by dfcx-scrapi
+│   ├── bootstrap_demo_agent.py                 # Provisions Dev/Test/Prod agents + sample flows/tests
+│   └── setup_wif.sh                            # Configures GitHub Actions Workload Identity Federation
 ├── .github/workflows/
-│   ├── export-from-dev.yml            # Sync Dev Console changes -> Pull Request
-│   ├── pr-validate-and-test.yml       # PR lint, validate_agent, and Test Case regression gate
-│   ├── deploy-staging.yml             # Auto-deploy main -> Staging with auto-rollback
-│   ├── promote-prod.yml               # Gated manual promotion -> Production
-│   └── rollback.yml                   # 1-click rollback (Environment history or GCS snapshot)
-├── DEMO_RUNBOOK.md                    # Step-by-step 4-Act live customer demo script
+│   ├── export-from-dev.yml                     # Sync Dev Console changes -> Pull Request
+│   ├── pr-validate-and-test.yml                # PR lint, validate_agent, and Test Case regression gate
+│   ├── deploy-test.yml                         # Auto-deploy main -> Test with auto-rollback
+│   ├── promote-prod.yml                        # Gated manual promotion -> Prod (tracks Flow Versions)
+│   ├── broadcast-announcement.yml              # Change-once broadcast across Dev + Test + Prod
+│   └── rollback.yml                            # 1-click rollback (Prod Flow Version history or GCS BLOB)
+├── DEMO_RUNBOOK.md                             # 5-Act live customer presenter script
 ├── requirements.txt
 └── .env.example
 ```
@@ -73,38 +84,37 @@ python scripts/bootstrap_demo_agent.py \
   --project-id "<YOUR_GCP_PROJECT_ID>" \
   --location "europe-west2"
 ```
-This idempotently creates:
-- A GCS backup & artifact bucket (`<project>-dfcx-cicd-backups`)
-- Three Dialogflow CX agents: `dfcx-cicd-demo-dev`, `dfcx-cicd-demo-staging`, `dfcx-cicd-demo-prod`
-- A sample Retail Order & Returns agent in `dev` with 2 flows, 4 intents, 3 pages, 1 webhook, and 4 golden Test Cases
-- A local `.env` file (gitignored)
 
-### 3. Run the Full CI/CD Loop Locally
+### 3. Run the CI/CD Loop Locally (or via Claude Code `/dfcx-cicd`)
 ```bash
 set -a; source .env; set +a
 
 # 1. Export Dev agent as human-readable JSON_PACKAGE into agent/
 python scripts/dfcx_cicd.py export --env dev --out agent
 
-# 2. Static lint + live DFCX validate_agent
+# 2. Static lint + live DFCX validate_agent + Test Cases
 python scripts/dfcx_cicd.py lint --source agent --env dev
+python scripts/dfcx_cicd.py test --env dev
 
-# 3. Backup Staging -> Deploy JSON_PACKAGE -> Swap Webhooks -> Create Flow Versions -> Test
-python scripts/dfcx_cicd.py backup --env staging --tag pre-demo
-python scripts/dfcx_cicd.py deploy --env staging --source agent --version-tag v1.0.0-stg
-python scripts/dfcx_cicd.py test --env staging --use-environment
+# 3. Deploy to Test (with pre-deploy backup & Test webhook swap)
+python scripts/dfcx_cicd.py backup --env test --tag pre-demo
+python scripts/dfcx_cicd.py deploy --env test --source agent
+python scripts/dfcx_cicd.py test --env test
 
-# 4. List backup snapshots or roll back
-python scripts/dfcx_cicd.py list-backups --env staging
-python scripts/dfcx_cicd.py rollback --env staging --previous-version
+# 4. Promote to Prod (creates tracked Flow Versions + Production Environment)
+python scripts/dfcx_cicd.py backup --env prod --tag pre-v1.1.0
+python scripts/dfcx_cicd.py deploy --env prod --source agent --version-tag v1.1.0
+python scripts/dfcx_cicd.py test --env prod --use-environment
+
+# 5. Change-once broadcast of a static announcement across Dev + Test + Prod
+python scripts/dfcx_cicd.py update-announcement --text "Hello! Our lines close at 4pm Friday for the holiday. How can I help?"
+python scripts/dfcx_cicd.py deploy-all --source agent --version-tag ann-holiday --flows "Default Start Flow"
 ```
 
 ### 4. Wire Up GitHub Actions (Keyless WIF)
 ```bash
 ./scripts/setup_wif.sh "<YOUR_GCP_PROJECT_ID>" "<GITHUB_OWNER>/<GITHUB_REPO>"
 ```
-Add the printed variables (`GCP_WIF_PROVIDER`, `GCP_WIF_SERVICE_ACCOUNT`, plus the 6 variables from `.env`) under **GitHub Repository -> Settings -> Secrets and variables -> Actions -> Variables**.
+Add `GCP_WIF_PROVIDER`, `GCP_WIF_SERVICE_ACCOUNT`, and the 6 variables from `.env` under **GitHub Repository → Settings → Secrets and variables → Actions → Variables**.
 
-Optionally create a GitHub Environment named **`production`** with Required Reviewers to demonstrate human approval gates on `CD: Promote to Production`.
-
-See **[`DEMO_RUNBOOK.md`](DEMO_RUNBOOK.md)** for the full 4-Act customer presentation script.
+See **[`DEMO_RUNBOOK.md`](DEMO_RUNBOOK.md)** for the full 5-Act customer presentation script (including live Claude Code prompts in [`.claude/skills/dfcx-cicd/references/demo-prompts.md`](.claude/skills/dfcx-cicd/references/demo-prompts.md)).

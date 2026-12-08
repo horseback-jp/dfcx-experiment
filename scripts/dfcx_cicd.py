@@ -81,16 +81,31 @@ def load_config(config_path: str) -> Dict[str, Any]:
     return _expand_env_vars(raw)
 
 
+ENV_ALIASES = {"staging": "test"}
+VALID_ENVS = ["dev", "test", "prod", "staging"]
+
+
+def normalize_env_name(env_name: str) -> str:
+    return ENV_ALIASES.get(env_name, env_name)
+
+
 def resolve_env(cfg: Dict[str, Any], env_name: str) -> Dict[str, Any]:
+    canonical = normalize_env_name(env_name)
     envs = cfg.get("environments", {})
-    if env_name not in envs:
+    if canonical not in envs:
         raise ValueError(f"Unknown environment '{env_name}'. Expected one of: {list(envs.keys())}")
-    env_cfg = dict(envs[env_name])
+    env_cfg = dict(envs[canonical])
+    env_cfg["name"] = canonical
     agent_id = env_cfg.get("agent_id", "")
+    if (not agent_id or "${" in agent_id) and env_cfg.get("fallback_agent_id_env"):
+        fallback = os.environ.get(env_cfg["fallback_agent_id_env"], "")
+        if fallback:
+            agent_id = fallback
+            env_cfg["agent_id"] = agent_id
     if not agent_id or "${" in agent_id:
         raise ValueError(
-            f"Agent ID for '{env_name}' is not configured ({agent_id!r}). "
-            f"Set DFCX_{env_name.upper()}_AGENT_ID in your environment or .env file."
+            f"Agent ID for '{canonical}' is not configured ({agent_id!r}). "
+            f"Set DFCX_{canonical.upper()}_AGENT_ID in your environment or .env file."
         )
     env_cfg["project_id"] = cfg.get("project_id") or agent_id.split("/")[1]
     env_cfg["location"] = cfg.get("location") or agent_id.split("/")[3]
@@ -418,15 +433,30 @@ def cmd_deploy(args: argparse.Namespace) -> int:
     print(f"[deploy] Applying environment-specific webhook URLs for '{args.env}'...")
     _apply_webhook_overrides(agent_id, env_cfg.get("webhooks", {}), creds=creds)
 
+    should_version = bool(env_cfg.get("track_flow_versions", False))
+    if getattr(args, "create_versions", False):
+        should_version = True
+    if getattr(args, "skip_versioning", False):
+        should_version = False
+
     deployed_versions: List[Tuple[str, str]] = []
-    if not args.skip_versioning:
+    if should_version:
+        target_flows = set(getattr(args, "flows", None) or [])
         print(f"[deploy] Creating Flow Versions tagged '{version_tag}'...")
         flows_client = Flows(creds=creds)
         versions_client = Versions(creds=creds)
         envs_client = Environments(creds=creds)
 
         all_flows = flows_client.list_flows(agent_id=agent_id) or []
-        for flow in all_flows:
+        selected_flows = [
+            f for f in all_flows if (not target_flows or f.display_name in target_flows)
+        ]
+        if target_flows and not selected_flows:
+            raise ValueError(
+                f"None of the requested flows {sorted(target_flows)} were found in '{args.env}'. "
+                f"Available: {[f.display_name for f in all_flows]}"
+            )
+        for flow in selected_flows:
             desc = f"Automated CI/CD deployment ({version_tag}) at {_timestamp()}"
             lro = versions_client.create_version(
                 flow_id=flow.name,
@@ -443,8 +473,6 @@ def cmd_deploy(args: argparse.Namespace) -> int:
             env_resource = env_map.get(dfcx_env_name)
             if not env_resource:
                 print(f"[deploy] Creating DFCX Environment '{dfcx_env_name}'...")
-                version_configs = [(ver_name, None) for _, ver_name in deployed_versions]
-                # Use proto directly for crisp creation across all flows
                 from google.cloud.dialogflowcx_v3beta1 import types as cx_types
                 env_proto = cx_types.Environment(
                     display_name=dfcx_env_name,
@@ -466,6 +494,8 @@ def cmd_deploy(args: argparse.Namespace) -> int:
                     )
                     lro.result(timeout=300)
                     print(f"  Deployed '{flow_name}' -> {ver_name.split('/')[-1]}")
+    else:
+        print(f"[deploy] Flow versioning disabled for '{env_cfg['name']}' (DRAFT updated cleanly).")
 
     summary_lines = [
         f"### Deployment Summary (`{args.env}`)",
@@ -665,6 +695,149 @@ def cmd_rollback(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
+# Subcommand: update-announcement (Single-source static announcement edit)
+# ---------------------------------------------------------------------------
+
+def cmd_update_announcement(args: argparse.Namespace) -> int:
+    flow_path = Path(args.source) / "flows" / "Default Start Flow" / "Default Start Flow.json"
+    if not flow_path.exists():
+        raise FileNotFoundError(f"Default Start Flow JSON not found at '{flow_path}'.")
+
+    data = json.loads(flow_path.read_text(encoding="utf-8"))
+    welcome_route = None
+    for route in data.get("transitionRoutes", []):
+        if route.get("intent") == "Default Welcome Intent":
+            welcome_route = route
+            break
+    if not welcome_route:
+        raise RuntimeError("Could not find 'Default Welcome Intent' route in Default Start Flow.json.")
+
+    messages = welcome_route.setdefault("triggerFulfillment", {}).setdefault("messages", [])
+    old_texts: List[str] = []
+    if messages and "text" in messages[0]:
+        old_texts = list(messages[0]["text"].get("text", []))
+
+    new_text = args.text.strip()
+    if not new_text:
+        raise ValueError("Announcement text cannot be empty.")
+
+    if messages:
+        messages[0]["text"] = {"text": [new_text]}
+    else:
+        messages.append({"languageCode": "en", "text": {"text": [new_text]}})
+
+    flow_path.write_text(
+        json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    print(f"[update-announcement] Updated {flow_path}")
+    print(f"  Before: {old_texts}")
+    print(f"  After : {[new_text]}")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Subcommand: deploy-all (Change-Once Broadcast to Dev + Test + Prod)
+# ---------------------------------------------------------------------------
+
+def cmd_deploy_all(args: argparse.Namespace) -> int:
+    cfg = load_config(args.config)
+    target_envs = [normalize_env_name(e) for e in (args.envs or ["dev", "test", "prod"])]
+    version_tag = args.version_tag or f"broadcast-{_timestamp()}"
+
+    print(f"[deploy-all] Starting Change-Once Broadcast to {target_envs} (tag={version_tag})")
+
+    # 1. Fail fast on static lint before touching any live environment
+    lint_args = argparse.Namespace(config=args.config, source=args.source, env=None)
+    if cmd_lint(lint_args) != 0:
+        raise RuntimeError("Static lint failed; aborting 3-environment broadcast.")
+
+    backups: Dict[str, str] = {}
+    results_rows: List[str] = []
+
+    for env_name in target_envs:
+        env_cfg = resolve_env(cfg, env_name)
+        print(f"\n================ [{env_name.upper()}] ================")
+
+        # Take pre-deploy backup for non-dev environments
+        if env_name in ("test", "prod"):
+            bak_tag = f"pre-{version_tag}"
+            bucket_name = env_cfg["backup_bucket"]
+            safe_tag = re.sub(r"[^a-zA-Z0-9._-]+", "-", bak_tag)
+            blob_path = f"backups/{env_name}/{_timestamp()}-{safe_tag}.blob"
+            bak_uri = f"gs://{bucket_name}/{blob_path}"
+            print(f"[deploy-all] Backing up '{env_name}' -> {bak_uri}...")
+            creds = get_credentials()
+            lro = Agents(creds=creds).export_agent(
+                agent_id=env_cfg["agent_id"], gcs_bucket_uri=bak_uri, data_format="BLOB"
+            )
+            wait_for_lro(Operations(creds=creds), lro)
+            backups[env_name] = bak_uri
+
+        # Deploy
+        dep_args = argparse.Namespace(
+            config=args.config,
+            env=env_name,
+            source=args.source,
+            version_tag=version_tag,
+            skip_versioning=False,
+            create_versions=False,
+            flows=args.flows,
+        )
+        cmd_deploy(dep_args)
+
+        # Validate + Test (against Production Environment when track_flow_versions is True)
+        use_env = bool(env_cfg.get("track_flow_versions", False))
+        val_rc = cmd_lint(argparse.Namespace(config=args.config, source=args.source, env=env_name))
+        test_rc = cmd_test(
+            argparse.Namespace(
+                config=args.config,
+                env=env_name,
+                use_environment=use_env,
+                tags=None,
+                report_json=None,
+            )
+        )
+
+        if val_rc != 0 or test_rc != 0:
+            if env_name in backups:
+                print(f"[deploy-all] Verification failed on '{env_name}' — auto-rolling back to {backups[env_name]}...")
+                cmd_rollback(
+                    argparse.Namespace(
+                        config=args.config,
+                        env=env_name,
+                        gcs_uri=backups[env_name],
+                        previous_version=False,
+                    )
+                )
+            results_rows.append(
+                f"| `{env_name}` | ❌ FAILED (rolled back) | `{backups.get(env_name, '-')}` |"
+            )
+            append_github_summary(
+                "### Broadcast Deployment Summary (`deploy-all`)\n\n"
+                "| Environment | Status | Pre-Deploy Backup |\n"
+                "| :--- | :--- | :--- |\n"
+                + "\n".join(results_rows)
+            )
+            return 1
+
+        mode_label = "Flow Versions + Environment" if use_env else "DRAFT + Webhooks"
+        results_rows.append(
+            f"| `{env_name}` | ✅ PASSED ({mode_label}) | `{backups.get(env_name, '-')}` |"
+        )
+
+    summary = (
+        f"### Broadcast Deployment Summary (`{version_tag}`)\n\n"
+        "| Environment | Status | Pre-Deploy Backup |\n"
+        "| :--- | :--- | :--- |\n"
+        + "\n".join(results_rows)
+    )
+    print("\n" + summary + "\n")
+    append_github_summary(summary)
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # Subcommand: list-backups
 # ---------------------------------------------------------------------------
 
@@ -707,44 +880,58 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_exp = sub.add_parser("export", help="Export DFCX agent as JSON_PACKAGE into a local directory")
-    p_exp.add_argument("--env", required=True, choices=["dev", "staging", "prod"])
+    p_exp.add_argument("--env", required=True, choices=VALID_ENVS)
     p_exp.add_argument("--out", default="agent", help="Output directory (default: agent)")
     p_exp.add_argument("--keep-gcs-temp", action="store_true", help="Do not delete temp GCS export zip")
     p_exp.set_defaults(func=cmd_export)
 
     p_bak = sub.add_parser("backup", help="Create a timestamped BLOB backup snapshot in GCS")
-    p_bak.add_argument("--env", required=True, choices=["dev", "staging", "prod"])
+    p_bak.add_argument("--env", required=True, choices=VALID_ENVS)
     p_bak.add_argument("--tag", default="snapshot", help="Label appended to backup filename")
     p_bak.set_defaults(func=cmd_backup)
 
     p_lint = sub.add_parser("lint", help="Run static JSON hygiene checks and optional live validate_agent")
     p_lint.add_argument("--source", default="agent", help="Path to JSON_PACKAGE directory")
-    p_lint.add_argument("--env", choices=["dev", "staging", "prod"], help="Optional live DFCX env to validate")
+    p_lint.add_argument("--env", choices=VALID_ENVS, help="Optional live DFCX env to validate")
     p_lint.set_defaults(func=cmd_lint)
 
-    p_dep = sub.add_parser("deploy", help="Deploy JSON_PACKAGE to target env with webhook swap & versioning")
-    p_dep.add_argument("--env", required=True, choices=["dev", "staging", "prod"])
+    p_dep = sub.add_parser("deploy", help="Deploy JSON_PACKAGE to target env with webhook swap & optional versioning")
+    p_dep.add_argument("--env", required=True, choices=VALID_ENVS)
     p_dep.add_argument("--source", default="agent", help="Path to JSON_PACKAGE directory")
     p_dep.add_argument("--version-tag", help="Flow Version display name (default: <env>-<timestamp>)")
+    p_dep.add_argument("--create-versions", action="store_true", help="Force creating Flow Versions even if disabled in config")
     p_dep.add_argument("--skip-versioning", action="store_true", help="Restore DRAFT only; skip Flow Versions")
+    p_dep.add_argument("--flows", nargs="*", help="Optional flow display names to version (default: all flows)")
     p_dep.set_defaults(func=cmd_deploy)
 
+    p_ann = sub.add_parser("update-announcement", help="Update the static welcome/announcement text in agent/")
+    p_ann.add_argument("--text", required=True, help="New static announcement message")
+    p_ann.add_argument("--source", default="agent", help="Path to JSON_PACKAGE directory")
+    p_ann.set_defaults(func=cmd_update_announcement)
+
+    p_all = sub.add_parser("deploy-all", help="Change-once broadcast deployment across Dev, Test, and Prod")
+    p_all.add_argument("--source", default="agent", help="Path to JSON_PACKAGE directory")
+    p_all.add_argument("--version-tag", help="Version tag for Prod Flow Versions (default: broadcast-<timestamp>)")
+    p_all.add_argument("--flows", nargs="*", help="Optional flow display names to version in Prod")
+    p_all.add_argument("--envs", nargs="*", choices=VALID_ENVS, default=["dev", "test", "prod"])
+    p_all.set_defaults(func=cmd_deploy_all)
+
     p_test = sub.add_parser("test", help="Run Dialogflow CX native Test Cases")
-    p_test.add_argument("--env", required=True, choices=["dev", "staging", "prod"])
+    p_test.add_argument("--env", required=True, choices=VALID_ENVS)
     p_test.add_argument("--use-environment", action="store_true", help="Run tests against DFCX Environment instead of DRAFT")
     p_test.add_argument("--tags", nargs="*", help="Filter test cases by tag(s), e.g. #smoke")
     p_test.add_argument("--report-json", help="Optional path to write JSON test report")
     p_test.set_defaults(func=cmd_test)
 
     p_rb = sub.add_parser("rollback", help="Roll back an environment from GCS snapshot or Environment history")
-    p_rb.add_argument("--env", required=True, choices=["dev", "staging", "prod"])
+    p_rb.add_argument("--env", required=True, choices=VALID_ENVS)
     group = p_rb.add_mutually_exclusive_group(required=True)
     group.add_argument("--gcs-uri", help="GCS BLOB snapshot URI to restore")
     group.add_argument("--previous-version", action="store_true", help="Revert DFCX Environment to previous Flow Versions")
     p_rb.set_defaults(func=cmd_rollback)
 
     p_lb = sub.add_parser("list-backups", help="List recent GCS backup snapshots")
-    p_lb.add_argument("--env", required=True, choices=["dev", "staging", "prod"])
+    p_lb.add_argument("--env", required=True, choices=VALID_ENVS)
     p_lb.add_argument("--limit", type=int, default=10)
     p_lb.set_defaults(func=cmd_list_backups)
 

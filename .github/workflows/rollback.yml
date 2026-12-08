@@ -8,7 +8,7 @@ on:
         required: true
         type: choice
         options:
-          - staging
+          - test
           - prod
       mode:
         description: "Rollback strategy"
@@ -31,7 +31,7 @@ env:
   DFCX_LOCATION: ${{ vars.DFCX_LOCATION }}
   DFCX_BACKUP_BUCKET: ${{ vars.DFCX_BACKUP_BUCKET }}
   DFCX_DEV_AGENT_ID: ${{ vars.DFCX_DEV_AGENT_ID }}
-  DFCX_STAGING_AGENT_ID: ${{ vars.DFCX_STAGING_AGENT_ID }}
+  DFCX_TEST_AGENT_ID: ${{ vars.DFCX_TEST_AGENT_ID || vars.DFCX_STAGING_AGENT_ID }}
   DFCX_PROD_AGENT_ID: ${{ vars.DFCX_PROD_AGENT_ID }}
 
 jobs:
@@ -39,10 +39,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: "pip"
@@ -51,7 +51,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Authenticate to Google Cloud (Workload Identity Federation)
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
