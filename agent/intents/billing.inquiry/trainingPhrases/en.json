@@ -1,0 +1,49 @@
+{
+  "trainingPhrases": [
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "Question about my invoice"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "I was charged twice"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "I have a billing issue"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "Download my receipt"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "Check my payment history"
+        }
+      ],
+      "repeatCount": 1
+    }
+  ]
+}

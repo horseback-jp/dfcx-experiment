@@ -1,0 +1,58 @@
+{
+  "trainingPhrases": [
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "Where is my order?"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "Check my order status"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "Track my parcel"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "Has my order shipped yet?"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "Order tracking update"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "What is the status of my delivery?"
+        }
+      ],
+      "repeatCount": 1
+    }
+  ]
+}

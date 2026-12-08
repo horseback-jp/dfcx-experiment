@@ -1,0 +1,58 @@
+{
+  "trainingPhrases": [
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "I want to return an item"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "How do I get a refund?"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "Start a return"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "Send back my order"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "What is your return policy?"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "Request a refund for my purchase"
+        }
+      ],
+      "repeatCount": 1
+    }
+  ]
+}

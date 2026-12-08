@@ -1,0 +1,66 @@
+name: "Sync: Export Dev Agent -> Pull Request"
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch_name:
+        description: "Feature branch name for the PR"
+        required: false
+        default: "sync/dev-agent-export"
+      pr_title:
+        description: "Pull Request title"
+        required: false
+        default: "chore(dfcx): sync Dialogflow CX agent changes from Dev"
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+env:
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  DFCX_LOCATION: ${{ vars.DFCX_LOCATION }}
+  DFCX_BACKUP_BUCKET: ${{ vars.DFCX_BACKUP_BUCKET }}
+  DFCX_DEV_AGENT_ID: ${{ vars.DFCX_DEV_AGENT_ID }}
+  DFCX_STAGING_AGENT_ID: ${{ vars.DFCX_STAGING_AGENT_ID }}
+  DFCX_PROD_AGENT_ID: ${{ vars.DFCX_PROD_AGENT_ID }}
+
+jobs:
+  export-dev:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+
+      - name: Export Dev Agent as JSON_PACKAGE
+        run: python scripts/dfcx_cicd.py export --env dev --out agent
+
+      - name: Open Pull Request with JSON Diff
+        uses: peter-evans/create-pull-request@v7
+        with:
+          commit-message: "chore(dfcx): export latest Dev agent JSON_PACKAGE"
+          branch: ${{ inputs.branch_name }}
+          title: ${{ inputs.pr_title }}
+          body: |
+            Automated export of the Dialogflow CX **Dev** agent as a human-readable `JSON_PACKAGE`.
+
+            Review the JSON diff below. Opening this PR automatically triggers:
+            1. Static JSON & hygiene linting
+            2. Dialogflow CX `validate_agent` checks
+            3. Automated native Dialogflow CX Test Case regression suite
+          delete-branch: true

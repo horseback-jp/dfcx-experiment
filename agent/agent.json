@@ -1,0 +1,12 @@
+{
+  "advancedSettings": {
+    "loggingSettings": {}
+  },
+  "dataResidencyOption": "DATA_RESIDENCY_IN_USE_COMPLIANT",
+  "defaultLanguageCode": "en",
+  "description": "Dialogflow CX CI/CD demonstration agent managed via dfcx-scrapi.",
+  "displayName": "dfcx-cicd-demo-dev",
+  "projectNumber": 1097682577517,
+  "startFlow": "Default Start Flow",
+  "timeZone": "Europe/London"
+}

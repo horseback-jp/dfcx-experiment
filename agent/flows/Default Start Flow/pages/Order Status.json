@@ -1,0 +1,17 @@
+{
+  "displayName": "Order Status",
+  "entryFulfillment": {
+    "messages": [
+      {
+        "languageCode": "en",
+        "text": {
+          "text": [
+            "I can help you check your order status! Your latest order is currently in transit and expected to arrive tomorrow."
+          ]
+        }
+      }
+    ]
+  },
+  "form": {},
+  "name": "6f3e8365-dccf-4474-8e3a-f8f10b042a56"
+}

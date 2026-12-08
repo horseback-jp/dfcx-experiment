@@ -1,0 +1,35 @@
+# Dialogflow CX Multi-Environment CI/CD Configuration
+#
+# Values use ${ENV_VAR} interpolation so no project-specific IDs or secrets
+# are committed to a public repository.
+#
+# - Locally: copy .env.example to .env (gitignored) and run `set -a; source .env; set +a`
+# - GitHub Actions: set these as Repository Variables / Environment Variables
+
+project_id: "${GCP_PROJECT_ID}"
+location: "${DFCX_LOCATION:-europe-west2}"
+backup_bucket: "${DFCX_BACKUP_BUCKET}"
+
+lint:
+  min_training_phrases: 3
+  require_test_cases: true
+  disallow_http_webhooks: true
+
+environments:
+  dev:
+    agent_id: "${DFCX_DEV_AGENT_ID}"
+    dfcx_environment_name: "Development"
+    webhooks:
+      order-lookup-webhook: "https://dev-api.example-retail.internal/v1/orders"
+
+  staging:
+    agent_id: "${DFCX_STAGING_AGENT_ID}"
+    dfcx_environment_name: "Staging"
+    webhooks:
+      order-lookup-webhook: "https://staging-api.example-retail.internal/v1/orders"
+
+  prod:
+    agent_id: "${DFCX_PROD_AGENT_ID}"
+    dfcx_environment_name: "Production"
+    webhooks:
+      order-lookup-webhook: "https://api.example-retail.internal/v1/orders"

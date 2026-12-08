@@ -1,0 +1,90 @@
+{
+  "description": "Handles product return eligibility and prepaid return label requests.",
+  "displayName": "Returns Flow",
+  "eventHandlers": [
+    {
+      "event": "sys.no-match-default",
+      "name": "5ca7e915-eafc-4ae7-b4ad-a63d62c47edd",
+      "triggerFulfillment": {
+        "messages": [
+          {
+            "languageCode": "en",
+            "text": {
+              "text": [
+                "I didn't get that. Can you say it again?",
+                "I missed what you said. What was that?",
+                "Sorry, could you say that again?",
+                "Sorry, can you say that again?",
+                "Can you say that again?",
+                "Sorry, I didn't get that. Can you rephrase?",
+                "Sorry, what was that?",
+                "One more time?",
+                "What was that?",
+                "Say that one more time?",
+                "I didn't get that. Can you repeat?",
+                "I missed that, say that again?"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "event": "sys.no-input-default",
+      "name": "6184b873-e827-4504-9d30-7e2b8a57750c",
+      "triggerFulfillment": {
+        "messages": [
+          {
+            "languageCode": "en",
+            "text": {
+              "text": [
+                "I didn't get that. Can you say it again?",
+                "I missed what you said. What was that?",
+                "Sorry, could you say that again?",
+                "Sorry, can you say that again?",
+                "Can you say that again?",
+                "Sorry, I didn't get that. Can you rephrase?",
+                "Sorry, what was that?",
+                "One more time?",
+                "What was that?",
+                "Say that one more time?",
+                "I didn't get that. Can you repeat?",
+                "I missed that, say that again?"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "name": "1fb7ce91-6150-40b6-88e6-d3a7284ff983",
+  "nluSettings": {
+    "classificationThreshold": 0.30000001,
+    "modelType": "MODEL_TYPE_ADVANCED"
+  },
+  "nluSettingsList": [
+    {
+      "classificationThreshold": 0.30000001,
+      "languageCode": "en",
+      "modelType": "MODEL_TYPE_ADVANCED"
+    }
+  ],
+  "transitionRoutes": [
+    {
+      "condition": "true",
+      "name": "3d057a00-08e6-4004-b229-5f2383388e82",
+      "triggerFulfillment": {
+        "messages": [
+          {
+            "languageCode": "en",
+            "text": {
+              "text": [
+                "I can help you start a return or refund. Eligible items can be returned within 30 days of delivery. Would you like a prepaid return label?"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

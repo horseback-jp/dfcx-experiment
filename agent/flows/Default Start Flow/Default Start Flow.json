@@ -1,0 +1,113 @@
+{
+  "description": "A start flow created along with the agent",
+  "displayName": "Default Start Flow",
+  "eventHandlers": [
+    {
+      "event": "sys.no-match-default",
+      "name": "866abce9-e230-4fa1-b45f-2362dcd9e2c5",
+      "triggerFulfillment": {
+        "messages": [
+          {
+            "languageCode": "en",
+            "text": {
+              "text": [
+                "I didn't get that. Can you say it again?",
+                "I missed what you said. What was that?",
+                "Sorry, could you say that again?",
+                "Sorry, can you say that again?",
+                "Can you say that again?",
+                "Sorry, I didn't get that. Can you rephrase?",
+                "Sorry, what was that?",
+                "One more time?",
+                "What was that?",
+                "Say that one more time?",
+                "I didn't get that. Can you repeat?",
+                "I missed that, say that again?"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "event": "sys.no-input-default",
+      "name": "f811ba93-b9d1-49c6-9d44-8304822d5c84",
+      "triggerFulfillment": {
+        "messages": [
+          {
+            "languageCode": "en",
+            "text": {
+              "text": [
+                "I didn't get that. Can you say it again?",
+                "I missed what you said. What was that?",
+                "Sorry, could you say that again?",
+                "Sorry, can you say that again?",
+                "Can you say that again?",
+                "Sorry, I didn't get that. Can you rephrase?",
+                "Sorry, what was that?",
+                "One more time?",
+                "What was that?",
+                "Say that one more time?",
+                "I didn't get that. Can you repeat?",
+                "I missed that, say that again?"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "name": "00000000-0000-0000-0000-000000000000",
+  "nluSettings": {
+    "classificationThreshold": 0.30000001,
+    "modelType": "MODEL_TYPE_ADVANCED"
+  },
+  "nluSettingsList": [
+    {
+      "classificationThreshold": 0.30000001,
+      "languageCode": "en",
+      "modelType": "MODEL_TYPE_ADVANCED"
+    }
+  ],
+  "transitionRoutes": [
+    {
+      "intent": "Default Welcome Intent",
+      "name": "422f5e5f-10cd-465b-994b-7504e6d6d42b",
+      "triggerFulfillment": {
+        "messages": [
+          {
+            "languageCode": "en",
+            "text": {
+              "text": [
+                "Hi! How are you doing?",
+                "Hello! How can I help you?",
+                "Good day! What can I do for you today?",
+                "Greetings! How can I assist?"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "intent": "order.status",
+      "name": "f5c1eb8f-68b7-4e7b-a63b-11ef1be6d576",
+      "targetPage": "Order Status"
+    },
+    {
+      "intent": "order.return",
+      "name": "73dcae68-8240-4b8f-8d6d-8a67181f0525",
+      "targetFlow": "Returns Flow"
+    },
+    {
+      "intent": "billing.inquiry",
+      "name": "beb5795c-ad23-48e7-b4dc-82c388f4166d",
+      "targetPage": "Billing Help"
+    },
+    {
+      "intent": "support.escalate",
+      "name": "33a2fe9b-b93b-47fc-bcac-1ac92b4bb1d7",
+      "targetPage": "Human Handoff"
+    }
+  ]
+}

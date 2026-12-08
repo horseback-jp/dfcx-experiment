@@ -1,0 +1,8 @@
+{
+  "disabled": true,
+  "displayName": "order-lookup-webhook",
+  "genericWebService": {
+    "uri": "https://dev-api.example-retail.internal/v1/orders"
+  },
+  "name": "c6a944be-e97c-4a48-8f33-23ee725824d1"
+}

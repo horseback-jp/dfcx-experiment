@@ -1,0 +1,6 @@
+{
+  "displayName": "Default Negative Intent",
+  "isFallback": true,
+  "name": "00000000-0000-0000-0000-000000000001",
+  "priority": 500000
+}

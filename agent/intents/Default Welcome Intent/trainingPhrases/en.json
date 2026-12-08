@@ -1,0 +1,180 @@
+{
+  "trainingPhrases": [
+    {
+      "id": "70c2fb84-bfc8-4731-a364-47c351dc7569",
+      "languageCode": "en",
+      "parts": [
+        {
+          "auto": true,
+          "text": "just going to say hi"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "id": "a78df801-561f-40bc-93b7-252e9c0d6e1f",
+      "languageCode": "en",
+      "parts": [
+        {
+          "auto": true,
+          "text": "heya"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "id": "b6af501c-2adc-423f-9cba-5b19f51680f5",
+      "languageCode": "en",
+      "parts": [
+        {
+          "auto": true,
+          "text": "hello hi"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "id": "32b6b31d-a8d6-49f9-94bb-638513e8b012",
+      "languageCode": "en",
+      "parts": [
+        {
+          "auto": true,
+          "text": "howdy"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "id": "8a600ede-c7ce-43eb-882e-b0dea48f665a",
+      "languageCode": "en",
+      "parts": [
+        {
+          "auto": true,
+          "text": "hey there"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "id": "0fd511dd-6e8c-442e-89ee-5dadf8daf0dd",
+      "languageCode": "en",
+      "parts": [
+        {
+          "auto": true,
+          "text": "hi there"
+        }
+      ],
+      "repeatCount": 2
+    },
+    {
+      "id": "ad909bb7-b800-48fa-b142-4806e32dbd5e",
+      "languageCode": "en",
+      "parts": [
+        {
+          "auto": true,
+          "text": "greetings"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "id": "cb27f1c0-8769-4db4-87de-10653094435d",
+      "languageCode": "en",
+      "parts": [
+        {
+          "auto": true,
+          "text": "hey"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "id": "7b005b4c-4c3c-44d7-99b9-45231b3cd2c3",
+      "languageCode": "en",
+      "parts": [
+        {
+          "auto": true,
+          "text": "long time no see"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "id": "ee89f57f-3caa-4fe0-a69d-3b0c23ec0f5d",
+      "languageCode": "en",
+      "parts": [
+        {
+          "auto": true,
+          "text": "hello"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "id": "4ec34ce6-ca3f-4823-92be-35e0cdfdcdbe",
+      "languageCode": "en",
+      "parts": [
+        {
+          "auto": true,
+          "text": "lovely day isn't it"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "id": "b674e6cd-a5ba-4787-8498-0e11797db849",
+      "languageCode": "en",
+      "parts": [
+        {
+          "auto": true,
+          "text": "I greet you"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "id": "1319e03d-0c6b-41d4-a859-f6d46d6961eb",
+      "languageCode": "en",
+      "parts": [
+        {
+          "auto": true,
+          "text": "hello again"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "id": "3708b41f-36b1-4b02-a9e9-402edba23bb3",
+      "languageCode": "en",
+      "parts": [
+        {
+          "auto": true,
+          "text": "hi"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "id": "31590290-0b30-4ba3-8b6f-724146f9e49f",
+      "languageCode": "en",
+      "parts": [
+        {
+          "auto": true,
+          "text": "hello there"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "id": "1af7598e-982e-49fc-8753-78c83139289a",
+      "languageCode": "en",
+      "parts": [
+        {
+          "auto": true,
+          "text": "a good day"
+        }
+      ],
+      "repeatCount": 1
+    }
+  ]
+}

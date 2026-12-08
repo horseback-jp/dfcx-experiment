@@ -1,0 +1,49 @@
+{
+  "trainingPhrases": [
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "Speak to a human"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "Transfer me to an agent"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "Talk to customer support"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "I need a real person"
+        }
+      ],
+      "repeatCount": 1
+    },
+    {
+      "languageCode": "en",
+      "parts": [
+        {
+          "text": "Connect me to an advisor"
+        }
+      ],
+      "repeatCount": 1
+    }
+  ]
+}

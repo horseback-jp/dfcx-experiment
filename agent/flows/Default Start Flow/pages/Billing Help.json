@@ -1,0 +1,17 @@
+{
+  "displayName": "Billing Help",
+  "entryFulfillment": {
+    "messages": [
+      {
+        "languageCode": "en",
+        "text": {
+          "text": [
+            "I can help with invoices and payments. You can download any receipt from your account billing portal, or share your invoice number for assistance."
+          ]
+        }
+      }
+    ]
+  },
+  "form": {},
+  "name": "3d126381-4762-4b05-ba29-2c69976efac3"
+}

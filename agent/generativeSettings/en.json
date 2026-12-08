@@ -1,0 +1,56 @@
+{
+  "fallbackSettings": {},
+  "generativeSafetySettings": {
+    "defaultRaiSettings": {
+      "categoryFilters": [
+        {
+          "category": "DANGEROUS_CONTENT",
+          "filterLevel": "BLOCK_FEW"
+        },
+        {
+          "category": "SEXUALLY_EXPLICIT_CONTENT",
+          "filterLevel": "BLOCK_SOME"
+        },
+        {
+          "category": "HARASSMENT",
+          "filterLevel": "BLOCK_SOME"
+        },
+        {
+          "category": "HATE_SPEECH",
+          "filterLevel": "BLOCK_SOME"
+        }
+      ]
+    },
+    "promptSecuritySettings": {},
+    "raiSettings": {
+      "categoryFilters": [
+        {
+          "category": "DANGEROUS_CONTENT",
+          "filterLevel": "BLOCK_FEW"
+        },
+        {
+          "category": "SEXUALLY_EXPLICIT_CONTENT",
+          "filterLevel": "BLOCK_SOME"
+        },
+        {
+          "category": "HARASSMENT",
+          "filterLevel": "BLOCK_SOME"
+        },
+        {
+          "category": "HATE_SPEECH",
+          "filterLevel": "BLOCK_SOME"
+        }
+      ]
+    }
+  },
+  "knowledgeConnectorSettings": {
+    "mainLlmConfig": {}
+  },
+  "languageCode": "en",
+  "llmModelSettings": {
+    "model": "gemini-3.5-flash-lite"
+  },
+  "playbookSettings": {
+    "memoryRetentionSettings": {}
+  }
+}

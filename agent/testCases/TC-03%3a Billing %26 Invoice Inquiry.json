@@ -1,0 +1,44 @@
+{
+  "creationTime": {
+    "nanos": 395287000,
+    "seconds": 1796732221
+  },
+  "displayName": "TC-03: Billing & Invoice Inquiry",
+  "languageCode": "en",
+  "name": "9acdbbba-45eb-4f06-b5ca-f277f04851d9",
+  "notes": "Golden regression test case managed in Git CI/CD.",
+  "tags": [
+    "#billing"
+  ],
+  "testCaseConversationTurns": [
+    {
+      "userInput": {
+        "input": {
+          "languageCode": "en",
+          "text": {
+            "text": "Question about my invoice"
+          }
+        }
+      },
+      "virtualAgentOutput": {
+        "currentFlow": {
+          "name": "Default Start Flow"
+        },
+        "currentPage": {
+          "flow": "Default Start Flow",
+          "name": "Billing Help"
+        },
+        "textResponses": [
+          {
+            "text": [
+              "I can help with invoices and payments. You can download any receipt from your account billing portal, or share your invoice number for assistance."
+            ]
+          }
+        ],
+        "triggeredIntent": {
+          "name": "billing.inquiry"
+        }
+      }
+    }
+  ]
+}

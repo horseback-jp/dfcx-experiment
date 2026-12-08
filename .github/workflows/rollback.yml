@@ -1,0 +1,81 @@
+name: "Ops: Rollback Dialogflow CX Environment"
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment to roll back"
+        required: true
+        type: choice
+        options:
+          - staging
+          - prod
+      mode:
+        description: "Rollback strategy"
+        required: true
+        type: choice
+        options:
+          - previous-version
+          - gcs-snapshot
+      gcs_uri:
+        description: "GCS backup URI (required only if mode=gcs-snapshot)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  DFCX_LOCATION: ${{ vars.DFCX_LOCATION }}
+  DFCX_BACKUP_BUCKET: ${{ vars.DFCX_BACKUP_BUCKET }}
+  DFCX_DEV_AGENT_ID: ${{ vars.DFCX_DEV_AGENT_ID }}
+  DFCX_STAGING_AGENT_ID: ${{ vars.DFCX_STAGING_AGENT_ID }}
+  DFCX_PROD_AGENT_ID: ${{ vars.DFCX_PROD_AGENT_ID }}
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+
+      - name: Execute Rollback
+        run: |
+          if [ "${{ inputs.mode }}" = "gcs-snapshot" ]; then
+            if [ -z "${{ inputs.gcs_uri }}" ]; then
+              echo "ERROR: gcs_uri is required when mode=gcs-snapshot" >&2
+              exit 1
+            fi
+            python scripts/dfcx_cicd.py rollback \
+              --env "${{ inputs.environment }}" \
+              --gcs-uri "${{ inputs.gcs_uri }}"
+          else
+            python scripts/dfcx_cicd.py rollback \
+              --env "${{ inputs.environment }}" \
+              --previous-version
+          fi
+
+      - name: Verify Environment Health Post-Rollback
+        run: |
+          if [ "${{ inputs.mode }}" = "previous-version" ]; then
+            python scripts/dfcx_cicd.py test --env "${{ inputs.environment }}" --use-environment
+          else
+            python scripts/dfcx_cicd.py test --env "${{ inputs.environment }}"
+          fi

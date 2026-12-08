@@ -1,0 +1,27 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Local artifacts & temporary exports
+.tmp/
+*.zip
+*.tar.gz
+*.blob
+reports/
+
+# Credentials & local secrets (never commit!)
+*.json.key
+*service-account*.json
+.env
+.env.local
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/

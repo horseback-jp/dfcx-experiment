@@ -1,0 +1,74 @@
+name: "CD: Promote to Production"
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release version tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  DFCX_LOCATION: ${{ vars.DFCX_LOCATION }}
+  DFCX_BACKUP_BUCKET: ${{ vars.DFCX_BACKUP_BUCKET }}
+  DFCX_DEV_AGENT_ID: ${{ vars.DFCX_DEV_AGENT_ID }}
+  DFCX_STAGING_AGENT_ID: ${{ vars.DFCX_STAGING_AGENT_ID }}
+  DFCX_PROD_AGENT_ID: ${{ vars.DFCX_PROD_AGENT_ID }}
+
+jobs:
+  promote-prod:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+
+      - name: Pre-Promote Backup Snapshot (Prod -> GCS)
+        id: backup
+        run: |
+          python scripts/dfcx_cicd.py backup --env prod --tag "pre-${{ inputs.release_tag }}"
+
+      - name: Deploy to Production + Swap Prod Webhooks + Snapshot Flow Versions
+        run: |
+          python scripts/dfcx_cicd.py deploy \
+            --env prod \
+            --source agent \
+            --version-tag "${{ inputs.release_tag }}"
+
+      - name: Validate Production Agent
+        run: python scripts/dfcx_cicd.py lint --source agent --env prod
+
+      - name: Run Smoke & Regression Tests Against Production Environment
+        run: |
+          python scripts/dfcx_cicd.py test \
+            --env prod \
+            --use-environment \
+            --report-json reports/prod-test-results.json
+
+      - name: Auto-Rollback Production on Failure
+        if: failure() && steps.backup.outputs.backup_uri != ''
+        run: |
+          echo "Production verification failed — rolling back to ${{ steps.backup.outputs.backup_uri }}"
+          python scripts/dfcx_cicd.py rollback \
+            --env prod \
+            --gcs-uri "${{ steps.backup.outputs.backup_uri }}"

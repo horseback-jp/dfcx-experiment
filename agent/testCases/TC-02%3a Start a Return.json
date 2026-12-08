@@ -1,0 +1,45 @@
+{
+  "creationTime": {
+    "nanos": 204357000,
+    "seconds": 1796732221
+  },
+  "displayName": "TC-02: Start a Return",
+  "languageCode": "en",
+  "name": "1b80cf0a-fae8-4f38-95ba-643f85b19ebc",
+  "notes": "Golden regression test case managed in Git CI/CD.",
+  "tags": [
+    "#smoke",
+    "#returns"
+  ],
+  "testCaseConversationTurns": [
+    {
+      "userInput": {
+        "input": {
+          "languageCode": "en",
+          "text": {
+            "text": "I want to return an item"
+          }
+        }
+      },
+      "virtualAgentOutput": {
+        "currentFlow": {
+          "name": "Returns Flow"
+        },
+        "currentPage": {
+          "flow": "Returns Flow",
+          "name": "Start Page"
+        },
+        "textResponses": [
+          {
+            "text": [
+              "I can help you start a return or refund. Eligible items can be returned within 30 days of delivery. Would you like a prepaid return label?"
+            ]
+          }
+        ],
+        "triggeredIntent": {
+          "name": "order.return"
+        }
+      }
+    }
+  ]
+}

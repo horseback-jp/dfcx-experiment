@@ -1,0 +1,44 @@
+{
+  "creationTime": {
+    "nanos": 623296000,
+    "seconds": 1796732221
+  },
+  "displayName": "TC-04: Escalate to Human Advisor",
+  "languageCode": "en",
+  "name": "d65f091b-6954-4bf2-83c4-4dd08249e2a6",
+  "notes": "Golden regression test case managed in Git CI/CD.",
+  "tags": [
+    "#escalation"
+  ],
+  "testCaseConversationTurns": [
+    {
+      "userInput": {
+        "input": {
+          "languageCode": "en",
+          "text": {
+            "text": "Transfer me to an agent"
+          }
+        }
+      },
+      "virtualAgentOutput": {
+        "currentFlow": {
+          "name": "Default Start Flow"
+        },
+        "currentPage": {
+          "flow": "Default Start Flow",
+          "name": "Human Handoff"
+        },
+        "textResponses": [
+          {
+            "text": [
+              "Of course — connecting you to a customer support advisor now. Please hold a moment."
+            ]
+          }
+        ],
+        "triggeredIntent": {
+          "name": "support.escalate"
+        }
+      }
+    }
+  ]
+}

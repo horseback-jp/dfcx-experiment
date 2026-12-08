@@ -1,0 +1,17 @@
+{
+  "displayName": "Human Handoff",
+  "entryFulfillment": {
+    "messages": [
+      {
+        "languageCode": "en",
+        "text": {
+          "text": [
+            "Of course — connecting you to a customer support advisor now. Please hold a moment."
+          ]
+        }
+      }
+    ]
+  },
+  "form": {},
+  "name": "8e5a4a44-0606-4d7b-8151-fd9c294e4d95"
+}

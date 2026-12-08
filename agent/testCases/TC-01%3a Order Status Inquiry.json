@@ -1,0 +1,45 @@
+{
+  "creationTime": {
+    "nanos": 31029000,
+    "seconds": 1796732221
+  },
+  "displayName": "TC-01: Order Status Inquiry",
+  "languageCode": "en",
+  "name": "db1f1c4d-10c7-4133-9e74-bcffeb1c2e56",
+  "notes": "Golden regression test case managed in Git CI/CD.",
+  "tags": [
+    "#smoke",
+    "#orders"
+  ],
+  "testCaseConversationTurns": [
+    {
+      "userInput": {
+        "input": {
+          "languageCode": "en",
+          "text": {
+            "text": "Where is my order?"
+          }
+        }
+      },
+      "virtualAgentOutput": {
+        "currentFlow": {
+          "name": "Default Start Flow"
+        },
+        "currentPage": {
+          "flow": "Default Start Flow",
+          "name": "Order Status"
+        },
+        "textResponses": [
+          {
+            "text": [
+              "I can help you check your order status! Your latest order is currently in transit and expected to arrive tomorrow."
+            ]
+          }
+        ],
+        "triggeredIntent": {
+          "name": "order.status"
+        }
+      }
+    }
+  ]
+}

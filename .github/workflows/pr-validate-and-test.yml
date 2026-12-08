@@ -1,0 +1,71 @@
+name: "CI: Validate & Test Dialogflow CX PR"
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "agent/**"
+      - "config/**"
+      - "scripts/**"
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  DFCX_LOCATION: ${{ vars.DFCX_LOCATION }}
+  DFCX_BACKUP_BUCKET: ${{ vars.DFCX_BACKUP_BUCKET }}
+  DFCX_DEV_AGENT_ID: ${{ vars.DFCX_DEV_AGENT_ID }}
+  DFCX_STAGING_AGENT_ID: ${{ vars.DFCX_STAGING_AGENT_ID }}
+  DFCX_PROD_AGENT_ID: ${{ vars.DFCX_PROD_AGENT_ID }}
+  VALIDATION_ENV: ${{ vars.DFCX_PR_VALIDATION_ENV || 'dev' }}
+
+jobs:
+  validate-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Static Lint (JSON Hygiene & Structure)
+        run: python scripts/dfcx_cicd.py lint --source agent
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+
+      - name: Restore PR Candidate to Validation Target (${{ env.VALIDATION_ENV }})
+        run: |
+          python scripts/dfcx_cicd.py deploy \
+            --env "${VALIDATION_ENV}" \
+            --source agent \
+            --skip-versioning
+
+      - name: Live Dialogflow CX Agent Validation
+        run: python scripts/dfcx_cicd.py lint --source agent --env "${VALIDATION_ENV}"
+
+      - name: Run Native Dialogflow CX Regression Test Cases
+        run: |
+          python scripts/dfcx_cicd.py test \
+            --env "${VALIDATION_ENV}" \
+            --report-json reports/pr-test-results.json
+
+      - name: Upload Test Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dfcx-pr-test-report
+          path: reports/pr-test-results.json
+          if-no-files-found: ignore
