@@ -6,6 +6,7 @@ on:
     paths:
       - "agent/**"
       - "config/**"
+      - "scripts/**"
   workflow_dispatch:
 
 permissions:

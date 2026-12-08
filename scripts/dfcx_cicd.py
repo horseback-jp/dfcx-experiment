@@ -26,6 +26,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+import google.auth
 import yaml
 from dfcx_scrapi.core.agents import Agents
 from dfcx_scrapi.core.environments import Environments
@@ -37,6 +38,19 @@ from dfcx_scrapi.core.webhooks import Webhooks
 from google.cloud import storage
 
 ENV_VAR_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-(.*?))?\}")
+CLOUD_PLATFORM_SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
+
+
+def get_credentials() -> Any:
+    """Load ADC with explicit cloud-platform scope for Workload Identity Federation.
+
+    dfcx-scrapi's default ScrapiBase() calls google.auth.default() without scopes
+    and refreshes immediately, which fails on WIF external_account credentials.
+    Passing pre-scoped credentials works identically on WIF, Service Accounts,
+    and local user ADC.
+    """
+    creds, _ = google.auth.default(scopes=CLOUD_PLATFORM_SCOPES)
+    return creds
 
 
 # ---------------------------------------------------------------------------
@@ -148,13 +162,13 @@ def _zip_directory(source_dir: Path, zip_path: Path) -> None:
                 zf.write(file_path, arcname=arcname)
 
 
-def _apply_webhook_overrides(agent_id: str, webhook_overrides: Dict[str, str]) -> int:
+def _apply_webhook_overrides(agent_id: str, webhook_overrides: Dict[str, str], creds: Any = None) -> int:
     """Substitute environment-specific webhook URIs after agent restore."""
     if not webhook_overrides:
         print("No webhook URL overrides configured for this environment.")
         return 0
 
-    wh_client = Webhooks()
+    wh_client = Webhooks(creds=creds or get_credentials())
     existing = wh_client.list_webhooks(agent_id=agent_id) or []
     updated = 0
     for wh in existing:
@@ -188,8 +202,9 @@ def cmd_export(args: argparse.Namespace) -> int:
     gcs_uri = f"gs://{bucket_name}/{tmp_blob_path}"
 
     print(f"[export] Exporting '{args.env}' agent ({agent_id}) as JSON_PACKAGE to {gcs_uri}...")
-    agents = Agents()
-    ops = Operations()
+    creds = get_credentials()
+    agents = Agents(creds=creds)
+    ops = Operations(creds=creds)
     lro_name = agents.export_agent(
         agent_id=agent_id,
         gcs_bucket_uri=gcs_uri,
@@ -197,7 +212,7 @@ def cmd_export(args: argparse.Namespace) -> int:
     )
     wait_for_lro(ops, lro_name)
 
-    gcs_client = storage.Client(project=env_cfg["project_id"])
+    gcs_client = storage.Client(project=env_cfg["project_id"], credentials=creds)
     bucket = gcs_client.bucket(bucket_name)
     blob = bucket.blob(tmp_blob_path)
 
@@ -237,8 +252,9 @@ def cmd_backup(args: argparse.Namespace) -> int:
     gcs_uri = f"gs://{bucket_name}/{blob_path}"
 
     print(f"[backup] Creating BLOB snapshot of '{args.env}' ({agent_id}) -> {gcs_uri}...")
-    agents = Agents()
-    ops = Operations()
+    creds = get_credentials()
+    agents = Agents(creds=creds)
+    ops = Operations(creds=creds)
     lro_name = agents.export_agent(
         agent_id=agent_id,
         gcs_bucket_uri=gcs_uri,
@@ -324,7 +340,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
         env_cfg = resolve_env(cfg, args.env)
         agent_id = env_cfg["agent_id"]
         print(f"[lint] Running live Dialogflow CX validate_agent on '{args.env}' ({agent_id})...")
-        agents = Agents()
+        agents = Agents(creds=get_credentials())
         val_result = agents.validate_agent(agent_id=agent_id)
         for flow_res in val_result.get("flow_validation_results", []):
             flow_name = flow_res.get("name", "unknown")
@@ -384,7 +400,8 @@ def cmd_deploy(args: argparse.Namespace) -> int:
     gcs_uri = f"gs://{bucket_name}/{artifact_blob_path}"
 
     print(f"[deploy] Packaging '{source_dir}' and uploading to {gcs_uri}...")
-    gcs_client = storage.Client(project=env_cfg["project_id"])
+    creds = get_credentials()
+    gcs_client = storage.Client(project=env_cfg["project_id"], credentials=creds)
     bucket = gcs_client.bucket(bucket_name)
     with tempfile.TemporaryDirectory() as tmpdir:
         local_zip = Path(tmpdir) / "agent.zip"
@@ -392,21 +409,21 @@ def cmd_deploy(args: argparse.Namespace) -> int:
         bucket.blob(artifact_blob_path).upload_from_filename(str(local_zip))
 
     print(f"[deploy] Restoring '{args.env}' agent ({agent_id}) from {gcs_uri}...")
-    agents = Agents()
-    ops = Operations()
+    agents = Agents(creds=creds)
+    ops = Operations(creds=creds)
     lro_name = agents.restore_agent(agent_id=agent_id, gcs_bucket_uri=gcs_uri)
     wait_for_lro(ops, lro_name)
     print("[deploy] Agent restore complete.")
 
     print(f"[deploy] Applying environment-specific webhook URLs for '{args.env}'...")
-    _apply_webhook_overrides(agent_id, env_cfg.get("webhooks", {}))
+    _apply_webhook_overrides(agent_id, env_cfg.get("webhooks", {}), creds=creds)
 
     deployed_versions: List[Tuple[str, str]] = []
     if not args.skip_versioning:
         print(f"[deploy] Creating Flow Versions tagged '{version_tag}'...")
-        flows_client = Flows()
-        versions_client = Versions()
-        envs_client = Environments()
+        flows_client = Flows(creds=creds)
+        versions_client = Versions(creds=creds)
+        envs_client = Environments(creds=creds)
 
         all_flows = flows_client.list_flows(agent_id=agent_id) or []
         for flow in all_flows:
@@ -471,7 +488,8 @@ def cmd_test(args: argparse.Namespace) -> int:
     env_cfg = resolve_env(cfg, args.env)
     agent_id = env_cfg["agent_id"]
 
-    tc_client = TestCases()
+    creds = get_credentials()
+    tc_client = TestCases(creds=creds)
     all_tcs = tc_client.list_test_cases(agent_id=agent_id) or []
 
     if args.tags:
@@ -488,7 +506,7 @@ def cmd_test(args: argparse.Namespace) -> int:
     target_label = "DRAFT"
     if args.use_environment:
         dfcx_env_name = env_cfg.get("dfcx_environment_name")
-        envs_client = Environments()
+        envs_client = Environments(creds=creds)
         env_map = envs_client.get_environments_map(agent_id=agent_id, reverse=True) or {}
         env_resource = env_map.get(dfcx_env_name)
         if not env_resource:
@@ -598,14 +616,15 @@ def cmd_rollback(args: argparse.Namespace) -> int:
     env_cfg = resolve_env(cfg, args.env)
     agent_id = env_cfg["agent_id"]
 
+    creds = get_credentials()
     if args.gcs_uri:
         print(f"[rollback] Restoring '{args.env}' ({agent_id}) from GCS snapshot {args.gcs_uri}...")
-        agents = Agents()
-        ops = Operations()
+        agents = Agents(creds=creds)
+        ops = Operations(creds=creds)
         lro_name = agents.restore_agent(agent_id=agent_id, gcs_bucket_uri=args.gcs_uri)
         wait_for_lro(ops, lro_name)
         print("[rollback] Snapshot restore complete. Re-applying environment webhook URLs...")
-        _apply_webhook_overrides(agent_id, env_cfg.get("webhooks", {}))
+        _apply_webhook_overrides(agent_id, env_cfg.get("webhooks", {}), creds=creds)
         append_github_summary(
             f"### Rollback Complete (`{args.env}`)\n- **Restored Snapshot:** `{args.gcs_uri}`"
         )
@@ -613,7 +632,7 @@ def cmd_rollback(args: argparse.Namespace) -> int:
 
     if args.previous_version:
         dfcx_env_name = env_cfg.get("dfcx_environment_name")
-        envs_client = Environments()
+        envs_client = Environments(creds=creds)
         env_map = envs_client.get_environments_map(agent_id=agent_id, reverse=True) or {}
         env_resource = env_map.get(dfcx_env_name)
         if not env_resource:
@@ -655,7 +674,7 @@ def cmd_list_backups(args: argparse.Namespace) -> int:
     bucket_name = env_cfg["backup_bucket"]
     prefix = f"backups/{args.env}/"
 
-    gcs_client = storage.Client(project=env_cfg["project_id"])
+    gcs_client = storage.Client(project=env_cfg["project_id"], credentials=get_credentials())
     blobs = sorted(
         gcs_client.list_blobs(bucket_name, prefix=prefix),
         key=lambda b: b.updated or dt.datetime.min.replace(tzinfo=dt.timezone.utc),
