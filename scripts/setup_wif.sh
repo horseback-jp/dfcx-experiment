@@ -34,10 +34,13 @@ gcloud services enable \
   --project="${PROJECT_ID}"
 
 echo "Creating Service Account ${SA_EMAIL} (if not exists)..."
-gcloud iam service-accounts describe "${SA_EMAIL}" --project="${PROJECT_ID}" >/dev/null 2>&1 || \
+if ! gcloud iam service-accounts describe "${SA_EMAIL}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   gcloud iam service-accounts create "${SA_NAME}" \
     --display-name="Dialogflow CX CI/CD Runner" \
     --project="${PROJECT_ID}"
+  echo "Waiting briefly for Service Account IAM propagation..."
+  sleep 8
+fi
 
 echo "Granting Dialogflow Admin & Storage Object Admin roles..."
 for ROLE in "roles/dialogflow.admin" "roles/storage.objectAdmin"; do
